@@ -279,6 +279,8 @@ class LanSyncManager(
                 val lostId = serviceNameToPeerId.remove(service.serviceName)
                 if (lostId != null) {
                     onlinePeers.remove(lostId)
+                    peerErrors.remove(lostId)
+                    if (peerErrors.isEmpty()) lastError = null
                     refreshStatus()
                 }
             }
@@ -319,6 +321,8 @@ class LanSyncManager(
                 val lostId = serviceNameToPeerId.remove(svcName)
                 if (lostId != null) {
                     onlinePeers.remove(lostId)
+                    peerErrors.remove(lostId)
+                    if (peerErrors.isEmpty()) lastError = null
                     refreshStatus()
                 }
             }
@@ -401,6 +405,9 @@ class LanSyncManager(
         return syncPeer(payload.deviceId, payload.host, payload.port)
     }
 
+    fun hasOnlineSyncPeer(): Boolean =
+        peerStore.listPeers().any { onlinePeers.containsKey(it.deviceId) }
+
     suspend fun syncPeer(
         deviceId: String,
         overrideHost: String? = null,
@@ -413,6 +420,12 @@ class LanSyncManager(
         if (peer == null) {
             activeSyncs.remove(deviceId)
             return@withContext SyncRunSummary(errors = listOf("Gerät nicht gekoppelt."), status = _syncStatus.value)
+        }
+
+        val hasExplicitOverride = !overrideHost.isNullOrBlank() && overridePort != null
+        if (!hasExplicitOverride && !onlinePeers.containsKey(deviceId)) {
+            activeSyncs.remove(deviceId)
+            return@withContext SyncRunSummary(status = _syncStatus.value)
         }
 
         val candidates = linkedSetOf<Pair<String, Int>>()
@@ -465,7 +478,9 @@ class LanSyncManager(
                 expectedPeerId = deviceId
             )
             peerStore.updatePeerEndpoint(deviceId, host, port)
-            onlinePeers[deviceId] = Triple(host, port, peer.name)
+            if (!hasExplicitOverride) {
+                onlinePeers[deviceId] = Triple(host, port, peer.name)
+            }
             lastError = null
             lastGlobalSyncAt = System.currentTimeMillis()
             _dataTick.value += 1
@@ -491,15 +506,15 @@ class LanSyncManager(
     }
 
     suspend fun syncAllPeers(): SyncRunSummary {
-        val peers = peerStore.listPeers()
-        if (peers.isEmpty()) {
-            return SyncRunSummary(errors = listOf("Noch keine Geräte gekoppelt."), status = _syncStatus.value)
+        val onlinePaired = peerStore.listPeers().filter { onlinePeers.containsKey(it.deviceId) }
+        if (onlinePaired.isEmpty()) {
+            return SyncRunSummary(status = _syncStatus.value)
         }
         var synced = 0
         var sent = 0
         var received = 0
         val errors = mutableListOf<String>()
-        for (p in peers) {
+        for (p in onlinePaired) {
             val res = syncPeer(p.deviceId)
             synced += res.syncedPeers
             sent += res.sentNotes
@@ -511,11 +526,11 @@ class LanSyncManager(
 
     fun notifyNotesChanged(triggerSync: Boolean = true, immediate: Boolean = false) {
         _dataTick.value += 1
-        if (!triggerSync || !started || peerStore.listPeers().isEmpty()) return
+        if (!triggerSync || !started || !hasOnlineSyncPeer()) return
         autoSyncJob?.cancel()
         autoSyncJob = scope.launch {
             if (!immediate) delay(1200)
-            if (started && peerStore.listPeers().isNotEmpty()) {
+            if (started && hasOnlineSyncPeer()) {
                 syncAllPeers()
             }
         }

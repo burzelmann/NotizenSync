@@ -133,8 +133,18 @@ fun NotesListScreen(
         allTags = repository.listAllTags()
     }
 
+    val onlinePairedPeers = syncStatus.peers.filter { it.online }
+    val unpairedOnlineDevices = syncStatus.discoveredDevices.filter { !it.isPaired }
+    val hasOnlineSyncPeer = onlinePairedPeers.isNotEmpty()
+    val isSyncing = manualSyncing || syncStatus.state == SyncConnectionState.SYNCING
+    val screenTitle = when (listScope) {
+        NoteListScope.ACTIVE -> "Notizen"
+        NoteListScope.ARCHIVED -> "Archiv"
+        NoteListScope.TRASH -> "Papierkorb"
+    }
+
     fun triggerSync(showResultSnackbar: Boolean = true) {
-        if (manualSyncing) return
+        if (manualSyncing || !hasOnlineSyncPeer) return
         scope.launch {
             manualSyncing = true
             val res = lanSync.syncAllPeers()
@@ -142,21 +152,11 @@ fun NotesListScreen(
             if (showResultSnackbar) {
                 val msg = when {
                     res.errors.isNotEmpty() -> res.errors.joinToString("; ")
-                    syncStatus.peers.isEmpty() -> "Noch keine gekoppelten Geräte vorhanden."
                     else -> "Sync OK: ${res.syncedPeers} Gerät(e), ↑${res.sentNotes} ↓${res.receivedNotes}"
                 }
                 snackbarHostState.showSnackbar(msg)
             }
         }
-    }
-
-    val onlinePairedPeers = syncStatus.peers.filter { it.online }
-    val unpairedOnlineDevices = syncStatus.discoveredDevices.filter { !it.isPaired }
-    val isSyncing = manualSyncing || syncStatus.state == SyncConnectionState.SYNCING
-    val screenTitle = when (listScope) {
-        NoteListScope.ACTIVE -> "Notizen"
-        NoteListScope.ARCHIVED -> "Archiv"
-        NoteListScope.TRASH -> "Papierkorb"
     }
 
     Scaffold(
@@ -187,7 +187,10 @@ fun NotesListScreen(
                             contentDescription = if (gridMode) "Listenansicht" else "Kachelansicht"
                         )
                     }
-                    IconButton(onClick = { triggerSync(true) }) {
+                    IconButton(
+                        onClick = { triggerSync(true) },
+                        enabled = !isSyncing && hasOnlineSyncPeer
+                    ) {
                         if (isSyncing) {
                             CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
                         } else {
@@ -521,7 +524,13 @@ fun NotesListScreen(
 
             PullToRefreshBox(
                 isRefreshing = isSyncing,
-                onRefresh = { triggerSync(true) },
+                onRefresh = {
+                    if (hasOnlineSyncPeer) {
+                        triggerSync(true)
+                    } else {
+                        lanSync.notifyNotesChanged(triggerSync = false)
+                    }
+                },
                 modifier = Modifier.fillMaxSize()
             ) {
                 if (notes.isEmpty()) {

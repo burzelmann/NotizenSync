@@ -113,6 +113,10 @@ public final class LanSyncManager: ObservableObject {
     @Published public private(set) var identity: DeviceIdentity
     @Published public private(set) var changeTick: Int = 0
 
+    public var hasOnlineSyncPeer: Bool {
+        syncStatus.peers.contains(where: \.online)
+    }
+
     public let db: NotesDatabase
     public let peerStore: PeerStore
     public let attachmentStore: AttachmentStore
@@ -247,6 +251,12 @@ public final class LanSyncManager: ObservableObject {
                 }
 
                 self.onlineEndpoints = nextOnline
+                for id in Array(self.peerErrors.keys) where nextOnline[id] == nil {
+                    self.peerErrors.removeValue(forKey: id)
+                }
+                if self.peerErrors.isEmpty {
+                    self.lastError = nil
+                }
                 self.refreshStatus()
 
                 for deviceId in nextOnline.keys {
@@ -368,6 +378,11 @@ public final class LanSyncManager: ObservableObject {
             return SyncRunSummary(errors: ["Gerät nicht gekoppelt."], status: syncStatus)
         }
 
+        let hasExplicitOverride = (overrideHost != nil && overridePort != nil)
+        if !hasExplicitOverride && onlineEndpoints[deviceId] == nil {
+            return SyncRunSummary(status: syncStatus)
+        }
+
         var candidates: [(endpoint: NWEndpoint, host: String?, port: Int?)] = []
         if let h = overrideHost, let p = overridePort, let nwPort = NWEndpoint.Port(rawValue: UInt16(p)) {
             candidates.append((.hostPort(host: NWEndpoint.Host(h), port: nwPort), h, p))
@@ -457,15 +472,15 @@ public final class LanSyncManager: ObservableObject {
     }
 
     public func syncAllPeers() async -> SyncRunSummary {
-        let peers = peerStore.listPeers()
-        if peers.isEmpty {
-            return SyncRunSummary(errors: ["Noch keine Geräte gekoppelt."], status: syncStatus)
+        let onlinePeers = peerStore.listPeers().filter { onlineEndpoints[$0.deviceId] != nil }
+        guard !onlinePeers.isEmpty else {
+            return SyncRunSummary(status: syncStatus)
         }
         var totalSynced = 0
         var totalSent = 0
         var totalReceived = 0
         var errors: [String] = []
-        for peer in peers {
+        for peer in onlinePeers {
             let res = await syncPeer(deviceId: peer.deviceId)
             totalSynced += res.syncedPeers
             totalSent += res.sentNotes

@@ -176,7 +176,7 @@ struct PairingView: View {
                 } label: {
                     Label("Alle syncen", systemImage: "arrow.triangle.2.circlepath")
                 }
-                .disabled(model.syncingManual)
+                .disabled(model.syncingManual || !lanSync.hasOnlineSyncPeer)
             }
 
             if lanSync.syncStatus.peers.isEmpty {
@@ -216,7 +216,7 @@ struct PairingView: View {
                         } label: {
                             Label(peer.syncing ? "Sync…" : "Sync", systemImage: "arrow.triangle.2.circlepath")
                         }
-                        .disabled(peer.syncing)
+                        .disabled(peer.syncing || !peer.online)
 
                         Button(role: .destructive) {
                             lanSync.removePeer(deviceId: peer.deviceId)

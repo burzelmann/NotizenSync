@@ -154,6 +154,7 @@ final class AppModel: ObservableObject {
 
     func syncAfterExplicitSave(visibility: NoteVisibility) async {
         debouncedSyncTask?.cancel()
+        guard lanSync.hasOnlineSyncPeer else { return }
         if visibility == .shared || peerStore.listPeers().contains(where: { $0.role == .own }) {
             await triggerSyncNow()
         }
@@ -166,12 +167,12 @@ final class AppModel: ObservableObject {
 
     private func scheduleAutoSync(immediate: Bool) {
         debouncedSyncTask?.cancel()
-        guard !peerStore.listPeers().isEmpty else { return }
+        guard lanSync.hasOnlineSyncPeer else { return }
         debouncedSyncTask = Task { [weak self] in
             if !immediate {
                 try? await Task.sleep(nanoseconds: 1_200_000_000)
             }
-            guard !Task.isCancelled, let self else { return }
+            guard !Task.isCancelled, let self, self.lanSync.hasOnlineSyncPeer else { return }
             _ = await self.lanSync.syncAllPeers()
         }
     }
@@ -220,6 +221,17 @@ final class AppModel: ObservableObject {
     }
 
     func triggerSyncNow(deviceId: String? = nil) async {
+        if let deviceId {
+            guard lanSync.syncStatus.peers.contains(where: { $0.deviceId == deviceId && $0.online }) else {
+                syncFeedback = "Gerät ist aktuell nicht im WLAN online."
+                return
+            }
+        } else {
+            guard lanSync.hasOnlineSyncPeer else {
+                syncFeedback = "Kein sync-fähiges Gerät im WLAN online."
+                return
+            }
+        }
         activeEditorFlush?.flush()
         syncingManual = true
         syncFeedback = nil
@@ -239,6 +251,7 @@ final class AppModel: ObservableObject {
 
     func triggerPostImportSync() {
         reloadNotes()
+        guard lanSync.hasOnlineSyncPeer else { return }
         if peerStore.listPeers().contains(where: { $0.role == .own }) {
             scheduleAutoSync(immediate: true)
         }
@@ -483,7 +496,7 @@ struct LanSyncCard: View {
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
-                        .disabled(peer.syncing)
+                        .disabled(peer.syncing || !peer.online)
 
                         if let err = peer.lastError {
                             Text(err)
@@ -527,13 +540,15 @@ struct LanSyncCard: View {
             }
 
             HStack(spacing: 6) {
+                let hasOnline = !onlinePeers.isEmpty
                 Button {
                     Task { await model.triggerSyncNow() }
                 } label: {
                     Label(model.syncingManual ? "Sync…" : "Sync", systemImage: "arrow.triangle.2.circlepath")
                         .frame(maxWidth: .infinity)
                 }
-                .disabled(model.syncingManual)
+                .disabled(model.syncingManual || !hasOnline)
+                .help(hasOnline ? "Jetzt synchronisieren" : "Kein sync-fähiges Gerät im WLAN online")
 
                 Button {
                     showPairing = true
@@ -606,6 +621,7 @@ struct NotesListColumn: View {
                     } label: {
                         Image(systemName: "arrow.triangle.2.circlepath")
                     }
+                    .disabled(model.syncingManual || !lanSync.hasOnlineSyncPeer)
                     Button(action: onOpenPairing) {
                         Label("Geräte", systemImage: "qrcode")
                     }
@@ -732,7 +748,7 @@ struct NotesListColumn: View {
                             .clipShape(Capsule())
                         }
                         .buttonStyle(.plain)
-                        .disabled(peer.syncing)
+                        .disabled(peer.syncing || !peer.online)
                     }
 
                     ForEach(unpairedOnline) { dev in
@@ -809,7 +825,11 @@ struct NotesListColumn: View {
         }
         #if os(iOS)
         .refreshable {
-            await model.triggerSyncNow()
+            if lanSync.hasOnlineSyncPeer {
+                await model.triggerSyncNow()
+            } else {
+                model.reloadNotes()
+            }
         }
         #endif
     }
@@ -875,7 +895,11 @@ struct NotesListColumn: View {
         }
         #if os(iOS)
         .refreshable {
-            await model.triggerSyncNow()
+            if lanSync.hasOnlineSyncPeer {
+                await model.triggerSyncNow()
+            } else {
+                model.reloadNotes()
+            }
         }
         #endif
     }

@@ -512,7 +512,7 @@ fun PairingScreen(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 Button(
-                                    enabled = !peer.syncing,
+                                    enabled = !peer.syncing && peer.online,
                                     onClick = {
                                         scope.launch {
                                             val res = lanSync.syncPeer(peer.deviceId)
