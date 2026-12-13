@@ -53,14 +53,7 @@ struct NoteEditorView: View {
     }
 
     private var sortedActiveChecklist: [ChecklistItem] {
-        let active = note.activeChecklist
-        if active.contains(where: { $0.sortOrder != 0 }) {
-            return active.sorted { a, b in
-                if a.sortOrder != b.sortOrder { return a.sortOrder < b.sortOrder }
-                return a.id < b.id
-            }
-        }
-        return active
+        ChecklistTree.sortedActive(note.checklist)
     }
 
     var body: some View {
@@ -492,19 +485,34 @@ struct NoteEditorView: View {
     private func convertNoteType() {
         let now = Int64(Date().timeIntervalSince1970 * 1000)
         if note.type == .text {
-            let lines = note.bodyText
+            let parsedLines: [(text: String, indent: Int)] = note.bodyText
                 .components(separatedBy: "\n")
-                .map { $0.trimmingCharacters(in: .whitespaces) }
-                .filter { !$0.isEmpty }
-            note.type = .checklist
-            note.checklist = lines.enumerated().map { idx, line in
-                ChecklistItem(text: line, checked: false, sortOrder: (idx + 1) * 10, updatedAt: now)
+                .compactMap { rawLine in
+                    let trimmed = rawLine.trimmingCharacters(in: .whitespaces)
+                    guard !trimmed.isEmpty else { return nil }
+                    let indent = ChecklistTree.indentLevelFromLeadingWhitespace(rawLine)
+                    return (trimmed, indent)
+                }
+            var items = parsedLines.enumerated().map { idx, entry in
+                ChecklistItem(
+                    text: entry.text,
+                    checked: false,
+                    sortOrder: (idx + 1) * 10,
+                    indentLevel: entry.indent,
+                    updatedAt: now
+                )
             }
+            ChecklistTree.normalizeIndentLevels(&items, now: now)
+            note.type = .checklist
+            note.checklist = items
             note.bodyText = ""
         } else {
             let active = sortedActiveChecklist
             note.type = .text
-            note.bodyText = active.map { $0.checked ? "✓ \($0.text)" : $0.text }.joined(separator: "\n")
+            note.bodyText = active.map { item in
+                let prefix = String(repeating: "  ", count: item.indentLevel)
+                return item.checked ? "\(prefix)✓ \(item.text)" : "\(prefix)\(item.text)"
+            }.joined(separator: "\n")
         }
         markDirtyOnly()
     }
@@ -633,7 +641,14 @@ struct NoteEditorView: View {
             }
 
             ForEach(Array(openItems.enumerated()), id: \.element.id) { idx, item in
-                checklistRow(item: item, canMoveUp: idx > 0, canMoveDown: idx + 1 < openItems.count, openItems: openItems)
+                checklistRow(
+                    item: item,
+                    canIndent: ChecklistTree.canIndent(in: openItems, index: idx),
+                    canOutdent: ChecklistTree.canOutdent(in: openItems, index: idx),
+                    canMoveUp: ChecklistTree.canMove(in: openItems, index: idx, delta: -1),
+                    canMoveDown: ChecklistTree.canMove(in: openItems, index: idx, delta: 1),
+                    openItems: openItems
+                )
             }
 
             HStack(spacing: 8) {
@@ -644,7 +659,7 @@ struct NoteEditorView: View {
                         let trimmed = newItemText.trimmingCharacters(in: .whitespacesAndNewlines)
                         guard !trimmed.isEmpty else { return }
                         let maxOrder = (note.activeChecklist.map(\.sortOrder).max() ?? 0) + 10
-                        note.checklist.append(ChecklistItem(text: trimmed, checked: false, sortOrder: maxOrder))
+                        note.checklist.append(ChecklistItem(text: trimmed, checked: false, sortOrder: maxOrder, indentLevel: 0))
                         newItemText = ""
                         markDirtyOnly()
                     }
@@ -658,7 +673,14 @@ struct NoteEditorView: View {
                     content: {
                         VStack(spacing: 6) {
                             ForEach(doneItems) { item in
-                                checklistRow(item: item, canMoveUp: false, canMoveDown: false, openItems: openItems)
+                                checklistRow(
+                                    item: item,
+                                    canIndent: false,
+                                    canOutdent: false,
+                                    canMoveUp: false,
+                                    canMoveDown: false,
+                                    openItems: openItems
+                                )
                             }
                         }
                         .padding(.top, 6)
@@ -676,13 +698,30 @@ struct NoteEditorView: View {
 
     private func checklistRow(
         item: ChecklistItem,
+        canIndent: Bool,
+        canOutdent: Bool,
         canMoveUp: Bool,
         canMoveDown: Bool,
         openItems: [ChecklistItem]
     ) -> some View {
-        HStack(spacing: 8) {
+        #if os(macOS)
+        let indentStep: CGFloat = 22
+        #else
+        let indentStep: CGFloat = 16
+        #endif
+
+        return HStack(spacing: 6) {
+            if item.indentLevel > 0 {
+                RoundedRectangle(cornerRadius: 1)
+                    .fill(Color.secondary.opacity(0.28))
+                    .frame(width: 2, height: 18)
+                    .padding(.trailing, 2)
+            }
+
             Button {
-                mutateItem(id: item.id) { $0.checked.toggle() }
+                let now = Int64(Date().timeIntervalSince1970 * 1000)
+                note.checklist = ChecklistTree.toggleChecked(in: note.checklist, id: item.id, now: now)
+                markDirtyOnly()
             } label: {
                 Image(systemName: item.checked ? "checkmark.square.fill" : "square")
                     .font(.title3)
@@ -695,6 +734,26 @@ struct NoteEditorView: View {
                 .strikethrough(item.checked)
                 .foregroundStyle(item.checked ? .secondary : .primary)
 
+            if canOutdent {
+                Button {
+                    adjustOpenItemIndent(openItems: openItems, id: item.id, delta: -1)
+                } label: {
+                    Image(systemName: "decrease.indent").font(.caption)
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(.secondary)
+                .help("Ausrücken")
+            }
+            if canIndent {
+                Button {
+                    adjustOpenItemIndent(openItems: openItems, id: item.id, delta: 1)
+                } label: {
+                    Image(systemName: "increase.indent").font(.caption)
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(.secondary)
+                .help("Einrücken")
+            }
             if canMoveUp {
                 Button {
                     moveOpenItem(openItems: openItems, id: item.id, delta: -1)
@@ -715,10 +774,7 @@ struct NoteEditorView: View {
             }
 
             Button {
-                let now = Int64(Date().timeIntervalSince1970 * 1000)
-                mutateItem(id: item.id) {
-                    $0.deletedAt = now
-                }
+                deleteChecklistItem(id: item.id)
             } label: {
                 Image(systemName: "xmark").foregroundStyle(.secondary)
             }
@@ -727,22 +783,41 @@ struct NoteEditorView: View {
         .padding(8)
         .background(.background.secondary)
         .clipShape(RoundedRectangle(cornerRadius: 8))
+        .padding(.leading, CGFloat(item.indentLevel) * indentStep)
     }
 
-    private func moveOpenItem(openItems: [ChecklistItem], id: String, delta: Int) {
-        var reordered = openItems
-        guard let idx = reordered.firstIndex(where: { $0.id == id }) else { return }
-        let target = idx + delta
-        guard target >= 0 && target < reordered.count else { return }
-        reordered.swapAt(idx, target)
-        let now = Int64(Date().timeIntervalSince1970 * 1000)
-        for (pos, entry) in reordered.enumerated() {
-            if let masterIdx = note.checklist.firstIndex(where: { $0.id == entry.id }) {
-                note.checklist[masterIdx].sortOrder = (pos + 1) * 10
-                note.checklist[masterIdx].updatedAt = now
+    private func applyUpdatedOpenItems(_ updatedOpen: [ChecklistItem]) {
+        for updated in updatedOpen {
+            if let masterIdx = note.checklist.firstIndex(where: { $0.id == updated.id }) {
+                note.checklist[masterIdx] = updated
             }
         }
         markDirtyOnly()
+    }
+
+    private func adjustOpenItemIndent(openItems: [ChecklistItem], id: String, delta: Int) {
+        guard let idx = openItems.firstIndex(where: { $0.id == id }) else { return }
+        let now = Int64(Date().timeIntervalSince1970 * 1000)
+        let updated = ChecklistTree.adjustIndent(in: openItems, index: idx, delta: delta, now: now)
+        applyUpdatedOpenItems(updated)
+    }
+
+    private func moveOpenItem(openItems: [ChecklistItem], id: String, delta: Int) {
+        guard let idx = openItems.firstIndex(where: { $0.id == id }) else { return }
+        let now = Int64(Date().timeIntervalSince1970 * 1000)
+        let reordered = ChecklistTree.moveSubtree(in: openItems, index: idx, delta: delta, now: now)
+        applyUpdatedOpenItems(reordered)
+    }
+
+    private func deleteChecklistItem(id: String) {
+        let now = Int64(Date().timeIntervalSince1970 * 1000)
+        if let idx = note.checklist.firstIndex(where: { $0.id == id }) {
+            note.checklist[idx].deletedAt = now
+            note.checklist[idx].updatedAt = now
+        }
+        var remainingOpen = ChecklistTree.sortedActive(note.checklist).filter { !$0.checked }
+        ChecklistTree.normalizeIndentLevels(&remainingOpen, now: now)
+        applyUpdatedOpenItems(remainingOpen)
     }
 
     private func uncheckAllItems() {

@@ -1,6 +1,7 @@
 package de.thomas.notizensync
 
 import de.thomas.notizensync.core.ChecklistItem
+import de.thomas.notizensync.core.ChecklistTree
 import de.thomas.notizensync.core.DeviceIdentity
 import de.thomas.notizensync.core.HybridMerge
 import de.thomas.notizensync.core.NoteAttachment
@@ -313,8 +314,8 @@ class NotizenConformanceTest {
 
     @Test
     fun keepColorArchiveTrashRestoreAndSortOrder() {
-        val localItem = ChecklistItem("b", "Zwei", false, 20, 100L, null)
-        val remoteItem = ChecklistItem("a", "Eins", false, 10, 200L, null)
+        val localItem = ChecklistItem("b", "Zwei", false, 20, 0, 100L, null)
+        val remoteItem = ChecklistItem("a", "Eins", false, 10, 0, 200L, null)
         val local = NoteRecord(
             id = "keep-1",
             type = NoteType.TEXT,
@@ -541,6 +542,47 @@ class NotizenConformanceTest {
         val again = GoogleKeepImporter.importFromZipBytes(keepZip, store)
         assertEquals(0, again.importedNotes)
         assertEquals(2, again.skippedNotes)
+    }
+
+    @Test
+    fun checklistIndentationSubtreeMoveAndParentToggle() {
+        val legacyJson = """{"id":"leg-1","text":"Alt","checked":false,"sortOrder":10,"updatedAt":100}"""
+        val legacy = Json { ignoreUnknownKeys = true }.decodeFromString<ChecklistItem>(legacyJson)
+        assertEquals(0, legacy.indentLevel)
+
+        var items = listOf(
+            ChecklistItem(id = "a", text = "A", sortOrder = 10, indentLevel = 0, updatedAt = 100L),
+            ChecklistItem(id = "a1", text = "A1", sortOrder = 20, indentLevel = 0, updatedAt = 100L),
+            ChecklistItem(id = "a2", text = "A2", sortOrder = 30, indentLevel = 0, updatedAt = 100L),
+            ChecklistItem(id = "b", text = "B", sortOrder = 40, indentLevel = 0, updatedAt = 100L),
+            ChecklistItem(id = "b1", text = "B1", sortOrder = 50, indentLevel = 0, updatedAt = 100L)
+        )
+
+        assertFalse(ChecklistTree.canIndent(items, 0))
+        assertTrue(ChecklistTree.canIndent(items, 1))
+        items = ChecklistTree.adjustIndent(items, 1, 1, 200L)
+        items = ChecklistTree.adjustIndent(items, 2, 1, 200L)
+        items = ChecklistTree.adjustIndent(items, 2, 1, 200L)
+        items = ChecklistTree.adjustIndent(items, 4, 1, 200L)
+        assertEquals(listOf(0, 1, 2, 0, 1), items.map { it.indentLevel })
+        assertFalse(ChecklistTree.canIndent(items, 2))
+
+        val movedDown = ChecklistTree.moveSubtree(items, 0, 1, 300L)
+        assertEquals(listOf("b", "b1", "a", "a1", "a2"), movedDown.map { it.id })
+        assertEquals(listOf(0, 1, 0, 1, 2), movedDown.map { it.indentLevel })
+
+        val movedUp = ChecklistTree.moveSubtree(movedDown, 2, -1, 400L)
+        assertEquals(listOf("a", "a1", "a2", "b", "b1"), movedUp.map { it.id })
+
+        val checkedA = ChecklistTree.toggleChecked(movedUp, "a", 500L)
+        assertEquals(listOf("a", "a1", "a2"), checkedA.filter { it.checked }.map { it.id })
+        val uncheckedA = ChecklistTree.toggleChecked(checkedA, "a", 600L)
+        assertTrue(uncheckedA.none { it.checked })
+
+        val p0 = SyncNotePayload(NoteRecord(id = "h1", type = NoteType.CHECKLIST, checklist = listOf(ChecklistItem(id = "x", text = "X", indentLevel = 0, updatedAt = 10L))))
+        val p2 = SyncNotePayload(NoteRecord(id = "h1", type = NoteType.CHECKLIST, checklist = listOf(ChecklistItem(id = "x", text = "X", indentLevel = 2, updatedAt = 20L))))
+        assertFalse(p0.contentHash() == p2.contentHash())
+        assertEquals(2, HybridMerge.mergeChecklists(p0.checklist, p2.checklist).first().indentLevel)
     }
 
     private suspend fun syncOverLoopback(initiator: InMemorySyncStorage, responder: InMemorySyncStorage) {

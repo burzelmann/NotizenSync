@@ -8,6 +8,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -29,9 +30,12 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.FormatIndentDecrease
+import androidx.compose.material.icons.automirrored.filled.FormatIndentIncrease
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AddPhotoAlternate
 import androidx.compose.material.icons.filled.Archive
@@ -91,6 +95,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
@@ -104,6 +109,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import de.thomas.notizensync.core.ChecklistItem
+import de.thomas.notizensync.core.ChecklistTree
 import de.thomas.notizensync.core.NoteAttachment
 import de.thomas.notizensync.core.NoteColor
 import de.thomas.notizensync.core.NoteRecord
@@ -492,16 +498,30 @@ fun NoteEditorScreen(
                                     showOverflowMenu = false
                                     val now = System.currentTimeMillis()
                                     if (noteType == NoteType.TEXT) {
-                                        val lines = bodyText.split("\n").map { it.trim() }.filter { it.isNotEmpty() }
-                                        noteType = NoteType.CHECKLIST
-                                        checklist = lines.mapIndexed { idx, line ->
-                                            ChecklistItem(text = line, checked = false, sortOrder = (idx + 1) * 10, updatedAt = now)
+                                        val parsed = bodyText.split("\n").mapNotNull { rawLine ->
+                                            val trimmed = rawLine.trim()
+                                            if (trimmed.isEmpty()) null else trimmed to ChecklistTree.indentLevelFromLeadingWhitespace(rawLine)
                                         }
+                                        val built = parsed.mapIndexed { idx, (text, indent) ->
+                                            ChecklistItem(
+                                                text = text,
+                                                checked = false,
+                                                sortOrder = (idx + 1) * 10,
+                                                indentLevel = indent,
+                                                updatedAt = now
+                                            )
+                                        }.toMutableList()
+                                        ChecklistTree.normalizeIndentLevels(built, now)
+                                        noteType = NoteType.CHECKLIST
+                                        checklist = built
                                         bodyText = ""
                                     } else {
-                                        val active = checklist.filter { it.deletedAt == null }.sortedBy { it.sortOrder }
+                                        val active = ChecklistTree.sortedActive(checklist)
                                         noteType = NoteType.TEXT
-                                        bodyText = active.joinToString("\n") { if (it.checked) "✓ ${it.text}" else it.text }
+                                        bodyText = active.joinToString("\n") {
+                                            val prefix = "  ".repeat(it.indentLevel)
+                                            if (it.checked) "${prefix}✓ ${it.text}" else "$prefix${it.text}"
+                                        }
                                     }
                                     markDirty()
                                 }
@@ -852,15 +872,28 @@ fun NoteEditorScreen(
                 }
             } else {
                 val activeSorted = remember(checklist) {
-                    val active = checklist.filter { it.deletedAt == null }
-                    if (active.any { it.sortOrder != 0 }) {
-                        active.sortedWith(compareBy<ChecklistItem> { it.sortOrder }.thenBy { it.id })
-                    } else {
-                        active
-                    }
+                    ChecklistTree.sortedActive(checklist)
                 }
                 val openItems = activeSorted.filter { !it.checked }
                 val doneItems = activeSorted.filter { it.checked }
+
+                fun applyOpenItemsUpdate(updatedOpen: List<ChecklistItem>) {
+                    val byId = updatedOpen.associateBy { it.id }
+                    checklist = checklist.map { byId[it.id] ?: it }
+                    markDirty()
+                }
+
+                fun deleteItemAndNormalize(targetId: String) {
+                    val now = System.currentTimeMillis()
+                    val afterDelete = checklist.map {
+                        if (it.id == targetId) it.copy(deletedAt = now, updatedAt = now) else it
+                    }
+                    val remainingOpen = ChecklistTree.sortedActive(afterDelete).filter { !it.checked }.toMutableList()
+                    ChecklistTree.normalizeIndentLevels(remainingOpen, now)
+                    val byId = remainingOpen.associateBy { it.id }
+                    checklist = afterDelete.map { byId[it.id] ?: it }
+                    markDirty()
+                }
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -898,13 +931,13 @@ fun NoteEditorScreen(
                 openItems.forEachIndexed { idx, item ->
                     ChecklistItemRow(
                         item = item,
-                        canMoveUp = idx > 0,
-                        canMoveDown = idx + 1 < openItems.size,
-                        onToggle = { checked ->
+                        canIndent = ChecklistTree.canIndent(openItems, idx),
+                        canOutdent = ChecklistTree.canOutdent(openItems, idx),
+                        canMoveUp = ChecklistTree.canMove(openItems, idx, -1),
+                        canMoveDown = ChecklistTree.canMove(openItems, idx, 1),
+                        onToggle = {
                             val now = System.currentTimeMillis()
-                            checklist = checklist.map {
-                                if (it.id == item.id) it.copy(checked = checked, updatedAt = now) else it
-                            }
+                            checklist = ChecklistTree.toggleChecked(checklist, item.id, now)
                             markDirty()
                         },
                         onTextChange = { text ->
@@ -914,28 +947,15 @@ fun NoteEditorScreen(
                             }
                             markDirty()
                         },
-                        onMove = { delta ->
-                            val target = idx + delta
-                            if (target in openItems.indices) {
-                                val reordered = openItems.toMutableList()
-                                val moved = reordered.removeAt(idx)
-                                reordered.add(target, moved)
-                                val now = System.currentTimeMillis()
-                                val orderById = reordered.mapIndexed { pos, entry -> entry.id to ((pos + 1) * 10) }.toMap()
-                                checklist = checklist.map { entry ->
-                                    val newOrd = orderById[entry.id]
-                                    if (newOrd != null) entry.copy(sortOrder = newOrd, updatedAt = now) else entry
-                                }
-                                markDirty()
-                            }
-                        },
-                        onDelete = {
+                        onIndent = { delta ->
                             val now = System.currentTimeMillis()
-                            checklist = checklist.map {
-                                if (it.id == item.id) it.copy(deletedAt = now, updatedAt = now) else it
-                            }
-                            markDirty()
-                        }
+                            applyOpenItemsUpdate(ChecklistTree.adjustIndent(openItems, idx, delta, now))
+                        },
+                        onMove = { delta ->
+                            val now = System.currentTimeMillis()
+                            applyOpenItemsUpdate(ChecklistTree.moveSubtree(openItems, idx, delta, now))
+                        },
+                        onDelete = { deleteItemAndNormalize(item.id) }
                     )
                 }
 
@@ -992,13 +1012,13 @@ fun NoteEditorScreen(
                             doneItems.forEach { item ->
                                 ChecklistItemRow(
                                     item = item,
+                                    canIndent = false,
+                                    canOutdent = false,
                                     canMoveUp = false,
                                     canMoveDown = false,
-                                    onToggle = { checked ->
+                                    onToggle = {
                                         val now = System.currentTimeMillis()
-                                        checklist = checklist.map {
-                                            if (it.id == item.id) it.copy(checked = checked, updatedAt = now) else it
-                                        }
+                                        checklist = ChecklistTree.toggleChecked(checklist, item.id, now)
                                         markDirty()
                                     },
                                     onTextChange = { text ->
@@ -1008,14 +1028,9 @@ fun NoteEditorScreen(
                                         }
                                         markDirty()
                                     },
+                                    onIndent = {},
                                     onMove = {},
-                                    onDelete = {
-                                        val now = System.currentTimeMillis()
-                                        checklist = checklist.map {
-                                            if (it.id == item.id) it.copy(deletedAt = now, updatedAt = now) else it
-                                        }
-                                        markDirty()
-                                    }
+                                    onDelete = { deleteItemAndNormalize(item.id) }
                                 )
                             }
                         }
@@ -1130,40 +1145,101 @@ fun NoteEditorScreen(
 @Composable
 private fun ChecklistItemRow(
     item: ChecklistItem,
+    canIndent: Boolean,
+    canOutdent: Boolean,
     canMoveUp: Boolean,
     canMoveDown: Boolean,
-    onToggle: (Boolean) -> Unit,
+    onToggle: () -> Unit,
     onTextChange: (String) -> Unit,
+    onIndent: (Int) -> Unit,
     onMove: (Int) -> Unit,
     onDelete: () -> Unit
 ) {
+    val indentPadding = (item.indentLevel.coerceIn(0, ChecklistTree.MAX_INDENT_LEVEL) * 18).dp
     Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = indentPadding),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Checkbox(checked = item.checked, onCheckedChange = onToggle)
-        OutlinedTextField(
-            value = item.text,
-            onValueChange = onTextChange,
+        if (item.indentLevel > 0) {
+            Box(
+                modifier = Modifier
+                    .padding(end = 4.dp)
+                    .width(2.dp)
+                    .height(22.dp)
+                    .clip(RoundedCornerShape(1.dp))
+                    .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.3f))
+            )
+        }
+        Surface(
             modifier = Modifier.weight(1f),
-            singleLine = true,
-            textStyle = MaterialTheme.typography.bodyLarge.copy(
-                textDecoration = if (item.checked) TextDecoration.LineThrough else TextDecoration.None
-            ),
-            shape = RoundedCornerShape(10.dp)
-        )
-        if (canMoveUp) {
-            IconButton(onClick = { onMove(-1) }, modifier = Modifier.size(32.dp)) {
-                Icon(Icons.Default.ArrowUpward, contentDescription = "Nach oben", modifier = Modifier.size(16.dp))
+            shape = RoundedCornerShape(10.dp),
+            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.72f),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.24f))
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 4.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Checkbox(
+                    checked = item.checked,
+                    onCheckedChange = { onToggle() },
+                    modifier = Modifier.size(36.dp)
+                )
+                BasicTextField(
+                    value = item.text,
+                    onValueChange = onTextChange,
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(horizontal = 4.dp, vertical = 6.dp),
+                    maxLines = 4,
+                    cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                    textStyle = MaterialTheme.typography.bodyLarge.copy(
+                        color = if (item.checked) {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        } else {
+                            MaterialTheme.colorScheme.onSurface
+                        },
+                        textDecoration = if (item.checked) TextDecoration.LineThrough else TextDecoration.None
+                    ),
+                    decorationBox = { innerTextField ->
+                        if (item.text.isEmpty()) {
+                            Text(
+                                text = "Eintrag…",
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
+                            )
+                        }
+                        innerTextField()
+                    }
+                )
+                if (canOutdent) {
+                    IconButton(onClick = { onIndent(-1) }, modifier = Modifier.size(26.dp)) {
+                        Icon(Icons.AutoMirrored.Filled.FormatIndentDecrease, contentDescription = "Ausrücken", modifier = Modifier.size(16.dp))
+                    }
+                }
+                if (canIndent) {
+                    IconButton(onClick = { onIndent(1) }, modifier = Modifier.size(26.dp)) {
+                        Icon(Icons.AutoMirrored.Filled.FormatIndentIncrease, contentDescription = "Einrücken", modifier = Modifier.size(16.dp))
+                    }
+                }
+                if (canMoveUp) {
+                    IconButton(onClick = { onMove(-1) }, modifier = Modifier.size(26.dp)) {
+                        Icon(Icons.Default.ArrowUpward, contentDescription = "Nach oben", modifier = Modifier.size(16.dp))
+                    }
+                }
+                if (canMoveDown) {
+                    IconButton(onClick = { onMove(1) }, modifier = Modifier.size(26.dp)) {
+                        Icon(Icons.Default.ArrowDownward, contentDescription = "Nach unten", modifier = Modifier.size(16.dp))
+                    }
+                }
+                IconButton(onClick = onDelete, modifier = Modifier.size(26.dp)) {
+                    Icon(Icons.Default.Close, contentDescription = "Punkt entfernen", modifier = Modifier.size(16.dp))
+                }
             }
-        }
-        if (canMoveDown) {
-            IconButton(onClick = { onMove(1) }, modifier = Modifier.size(32.dp)) {
-                Icon(Icons.Default.ArrowDownward, contentDescription = "Nach unten", modifier = Modifier.size(16.dp))
-            }
-        }
-        IconButton(onClick = onDelete, modifier = Modifier.size(32.dp)) {
-            Icon(Icons.Default.Close, contentDescription = "Punkt entfernen", modifier = Modifier.size(16.dp))
         }
     }
 }

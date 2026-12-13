@@ -400,3 +400,165 @@ public enum HybridMerge {
         return hunks
     }
 }
+
+public enum ChecklistTree {
+    public static let maxIndentLevel = 2
+
+    public static func sortedActive(_ items: [ChecklistItem]) -> [ChecklistItem] {
+        let active = items.filter { $0.deletedAt == nil }
+        if active.contains(where: { $0.sortOrder != 0 }) {
+            return active.sorted { a, b in
+                if a.sortOrder != b.sortOrder { return a.sortOrder < b.sortOrder }
+                return a.id < b.id
+            }
+        }
+        return active
+    }
+
+    public static func subtreeRange(in items: [ChecklistItem], startIndex: Int) -> Range<Int> {
+        guard startIndex >= 0, startIndex < items.count else { return 0..<0 }
+        let baseLevel = items[startIndex].indentLevel
+        var end = startIndex + 1
+        while end < items.count && items[end].indentLevel > baseLevel {
+            end += 1
+        }
+        return startIndex..<end
+    }
+
+    public static func normalizeIndentLevels(_ items: inout [ChecklistItem], now: Int64) {
+        guard !items.isEmpty else { return }
+        if items[0].indentLevel != 0 {
+            items[0].indentLevel = 0
+            items[0].updatedAt = now
+        }
+        for i in 1..<items.count {
+            let maxAllowed = min(maxIndentLevel, items[i - 1].indentLevel + 1)
+            let clamped = min(maxAllowed, max(0, items[i].indentLevel))
+            if items[i].indentLevel != clamped {
+                items[i].indentLevel = clamped
+                items[i].updatedAt = now
+            }
+        }
+    }
+
+    public static func canIndent(in items: [ChecklistItem], index: Int) -> Bool {
+        guard index > 0, index < items.count else { return false }
+        let maxAllowed = min(maxIndentLevel, items[index - 1].indentLevel + 1)
+        return items[index].indentLevel < maxAllowed
+    }
+
+    public static func canOutdent(in items: [ChecklistItem], index: Int) -> Bool {
+        guard index >= 0, index < items.count else { return false }
+        return items[index].indentLevel > 0
+    }
+
+    public static func adjustIndent(in items: [ChecklistItem], index: Int, delta: Int, now: Int64) -> [ChecklistItem] {
+        guard index >= 0, index < items.count, delta != 0 else { return items }
+        if delta > 0 && !canIndent(in: items, index: index) { return items }
+        if delta < 0 && !canOutdent(in: items, index: index) { return items }
+
+        var result = items
+        let range = subtreeRange(in: result, startIndex: index)
+        for i in range {
+            let next = min(maxIndentLevel, max(0, result[i].indentLevel + delta))
+            if next != result[i].indentLevel {
+                result[i].indentLevel = next
+                result[i].updatedAt = now
+            }
+        }
+        normalizeIndentLevels(&result, now: now)
+        return result
+    }
+
+    public static func canMove(in items: [ChecklistItem], index: Int, delta: Int) -> Bool {
+        guard index >= 0, index < items.count, delta != 0 else { return false }
+        if delta < 0 {
+            return index > 0
+        }
+        return subtreeRange(in: items, startIndex: index).upperBound < items.count
+    }
+
+    public static func moveSubtree(in items: [ChecklistItem], index: Int, delta: Int, now: Int64) -> [ChecklistItem] {
+        guard canMove(in: items, index: index, delta: delta) else { return items }
+        let original = items
+        let blockRange = subtreeRange(in: original, startIndex: index)
+        let block = Array(original[blockRange])
+        let blockLevel = block[0].indentLevel
+
+        var reordered = original
+        if delta < 0 {
+            var targetStart = blockRange.lowerBound - 1
+            while targetStart > 0 && original[targetStart].indentLevel > blockLevel {
+                targetStart -= 1
+            }
+            let movedAhead = Array(original[targetStart..<blockRange.lowerBound])
+            reordered = Array(original[..<targetStart]) + block + movedAhead + Array(original[blockRange.upperBound...])
+        } else {
+            let nextStart = blockRange.upperBound
+            let jumpEnd = subtreeRange(in: original, startIndex: nextStart).upperBound
+            let jumpedSlice = Array(original[nextStart..<jumpEnd])
+            reordered = Array(original[..<blockRange.lowerBound]) + jumpedSlice + block + Array(original[jumpEnd...])
+        }
+
+        normalizeIndentLevels(&reordered, now: now)
+        for pos in reordered.indices {
+            let newOrder = (pos + 1) * 10
+            if reordered[pos].sortOrder != newOrder {
+                reordered[pos].sortOrder = newOrder
+                reordered[pos].updatedAt = now
+            }
+        }
+        return reordered
+    }
+
+    public static func toggleChecked(in allItems: [ChecklistItem], id: String, now: Int64) -> [ChecklistItem] {
+        guard let target = allItems.first(where: { $0.id == id && $0.deletedAt == nil }) else {
+            return allItems
+        }
+        let newChecked = !target.checked
+        let active = sortedActive(allItems)
+        var affectedIds = Set<String>([id])
+
+        if newChecked {
+            let openItems = active.filter { !$0.checked }
+            if let openIdx = openItems.firstIndex(where: { $0.id == id }) {
+                for i in subtreeRange(in: openItems, startIndex: openIdx) {
+                    affectedIds.insert(openItems[i].id)
+                }
+            }
+        } else {
+            if let idx = active.firstIndex(where: { $0.id == id }) {
+                let baseLevel = active[idx].indentLevel
+                var cur = idx + 1
+                while cur < active.count && active[cur].indentLevel > baseLevel {
+                    if active[cur].checked {
+                        affectedIds.insert(active[cur].id)
+                    }
+                    cur += 1
+                }
+            }
+        }
+
+        return allItems.map { item in
+            guard affectedIds.contains(item.id) else { return item }
+            var copy = item
+            copy.checked = newChecked
+            copy.updatedAt = now
+            return copy
+        }
+    }
+
+    public static func indentLevelFromLeadingWhitespace(_ rawLine: String) -> Int {
+        var spaces = 0
+        for ch in rawLine {
+            if ch == "\t" {
+                spaces += 2
+            } else if ch == " " {
+                spaces += 1
+            } else {
+                break
+            }
+        }
+        return min(maxIndentLevel, max(0, spaces / 2))
+    }
+}

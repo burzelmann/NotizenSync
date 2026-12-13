@@ -984,8 +984,9 @@ struct KeepGridCard: View {
             }
 
             if note.type == .checklist {
-                let open = note.activeChecklist.filter { !$0.checked }
-                let doneCount = note.activeChecklist.filter(\.checked).count
+                let sorted = ChecklistTree.sortedActive(note.checklist)
+                let open = sorted.filter { !$0.checked }
+                let doneCount = sorted.filter(\.checked).count
                 VStack(alignment: .leading, spacing: 3) {
                     ForEach(open.prefix(4)) { item in
                         HStack(spacing: 4) {
@@ -997,6 +998,7 @@ struct KeepGridCard: View {
                                 .lineLimit(1)
                                 .foregroundStyle(.primary)
                         }
+                        .padding(.leading, CGFloat(item.indentLevel) * 12)
                     }
                     if open.count > 4 {
                         Text("+\(open.count - 4) weitere")

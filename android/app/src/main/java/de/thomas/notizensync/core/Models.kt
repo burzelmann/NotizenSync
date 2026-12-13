@@ -51,6 +51,7 @@ data class ChecklistItem(
     val text: String = "",
     val checked: Boolean = false,
     val sortOrder: Int = 0,
+    val indentLevel: Int = 0,
     val updatedAt: Long = System.currentTimeMillis(),
     val deletedAt: Long? = null
 )
@@ -233,7 +234,7 @@ data class SyncNotePayload(
     fun contentHash(): String {
         val joinedChecklist = checklist
             .sortedBy { it.id }
-            .joinToString(";") { "${it.id}|${it.text}|${it.checked}|${it.sortOrder}|${it.updatedAt}|${it.deletedAt ?: -1L}" }
+            .joinToString(";") { "${it.id}|${it.text}|${it.checked}|${it.sortOrder}|${it.indentLevel.coerceIn(0, 2)}|${it.updatedAt}|${it.deletedAt ?: -1L}" }
         val joinedAttachments = attachments
             .sortedBy { it.id }
             .joinToString(";") { "${it.id}|${it.sha256}|${it.deletedAt ?: -1L}" }

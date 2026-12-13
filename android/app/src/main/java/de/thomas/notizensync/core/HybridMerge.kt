@@ -382,3 +382,150 @@ object HybridMerge {
         return hunks
     }
 }
+
+object ChecklistTree {
+    const val MAX_INDENT_LEVEL = 2
+
+    fun sortedActive(items: List<ChecklistItem>): List<ChecklistItem> {
+        val active = items.filter { it.deletedAt == null }
+            .map { it.copy(indentLevel = it.indentLevel.coerceIn(0, MAX_INDENT_LEVEL)) }
+        return if (active.any { it.sortOrder != 0 }) {
+            active.sortedWith(compareBy<ChecklistItem> { it.sortOrder }.thenBy { it.id })
+        } else {
+            active
+        }
+    }
+
+    fun subtreeRange(items: List<ChecklistItem>, startIndex: Int): IntRange {
+        if (startIndex !in items.indices) return IntRange.EMPTY
+        val baseLevel = items[startIndex].indentLevel
+        var end = startIndex + 1
+        while (end < items.size && items[end].indentLevel > baseLevel) {
+            end++
+        }
+        return startIndex until end
+    }
+
+    fun normalizeIndentLevels(items: MutableList<ChecklistItem>, now: Long) {
+        if (items.isEmpty()) return
+        if (items[0].indentLevel != 0) {
+            items[0] = items[0].copy(indentLevel = 0, updatedAt = now)
+        }
+        for (i in 1 until items.size) {
+            val maxAllowed = minOf(MAX_INDENT_LEVEL, items[i - 1].indentLevel + 1)
+            val clamped = items[i].indentLevel.coerceIn(0, maxAllowed)
+            if (items[i].indentLevel != clamped) {
+                items[i] = items[i].copy(indentLevel = clamped, updatedAt = now)
+            }
+        }
+    }
+
+    fun canIndent(items: List<ChecklistItem>, index: Int): Boolean {
+        if (index <= 0 || index >= items.size) return false
+        val maxAllowed = minOf(MAX_INDENT_LEVEL, items[index - 1].indentLevel + 1)
+        return items[index].indentLevel < maxAllowed
+    }
+
+    fun canOutdent(items: List<ChecklistItem>, index: Int): Boolean =
+        index in items.indices && items[index].indentLevel > 0
+
+    fun adjustIndent(items: List<ChecklistItem>, index: Int, delta: Int, now: Long): List<ChecklistItem> {
+        if (index !in items.indices || delta == 0) return items
+        if (delta > 0 && !canIndent(items, index)) return items
+        if (delta < 0 && !canOutdent(items, index)) return items
+
+        val result = items.toMutableList()
+        val range = subtreeRange(result, index)
+        for (i in range) {
+            val next = (result[i].indentLevel + delta).coerceIn(0, MAX_INDENT_LEVEL)
+            if (next != result[i].indentLevel) {
+                result[i] = result[i].copy(indentLevel = next, updatedAt = now)
+            }
+        }
+        normalizeIndentLevels(result, now)
+        return result
+    }
+
+    fun canMove(items: List<ChecklistItem>, index: Int, delta: Int): Boolean {
+        if (index !in items.indices || delta == 0) return false
+        return if (delta < 0) index > 0 else subtreeRange(items, index).last + 1 < items.size
+    }
+
+    fun moveSubtree(items: List<ChecklistItem>, index: Int, delta: Int, now: Long): List<ChecklistItem> {
+        if (!canMove(items, index, delta)) return items
+        val blockRange = subtreeRange(items, index)
+        val block = items.subList(blockRange.first, blockRange.last + 1)
+        val blockLevel = block.first().indentLevel
+
+        val reordered = mutableListOf<ChecklistItem>()
+        if (delta < 0) {
+            var targetStart = blockRange.first - 1
+            while (targetStart > 0 && items[targetStart].indentLevel > blockLevel) {
+                targetStart--
+            }
+            reordered.addAll(items.subList(0, targetStart))
+            reordered.addAll(block)
+            reordered.addAll(items.subList(targetStart, blockRange.first))
+            reordered.addAll(items.subList(blockRange.last + 1, items.size))
+        } else {
+            val nextStart = blockRange.last + 1
+            val jumpEndExclusive = subtreeRange(items, nextStart).last + 1
+            reordered.addAll(items.subList(0, blockRange.first))
+            reordered.addAll(items.subList(nextStart, jumpEndExclusive))
+            reordered.addAll(block)
+            reordered.addAll(items.subList(jumpEndExclusive, items.size))
+        }
+
+        normalizeIndentLevels(reordered, now)
+        for (pos in reordered.indices) {
+            val newOrder = (pos + 1) * 10
+            if (reordered[pos].sortOrder != newOrder) {
+                reordered[pos] = reordered[pos].copy(sortOrder = newOrder, updatedAt = now)
+            }
+        }
+        return reordered
+    }
+
+    fun toggleChecked(allItems: List<ChecklistItem>, id: String, now: Long): List<ChecklistItem> {
+        val target = allItems.firstOrNull { it.id == id && it.deletedAt == null } ?: return allItems
+        val newChecked = !target.checked
+        val active = sortedActive(allItems)
+        val affectedIds = linkedSetOf(id)
+
+        if (newChecked) {
+            val openItems = active.filter { !it.checked }
+            val openIdx = openItems.indexOfFirst { it.id == id }
+            if (openIdx >= 0) {
+                for (i in subtreeRange(openItems, openIdx)) {
+                    affectedIds.add(openItems[i].id)
+                }
+            }
+        } else {
+            val idx = active.indexOfFirst { it.id == id }
+            if (idx >= 0) {
+                val baseLevel = active[idx].indentLevel
+                var cur = idx + 1
+                while (cur < active.size && active[cur].indentLevel > baseLevel) {
+                    if (active[cur].checked) affectedIds.add(active[cur].id)
+                    cur++
+                }
+            }
+        }
+
+        return allItems.map { item ->
+            if (item.id in affectedIds) item.copy(checked = newChecked, updatedAt = now) else item
+        }
+    }
+
+    fun indentLevelFromLeadingWhitespace(rawLine: String): Int {
+        var spaces = 0
+        for (ch in rawLine) {
+            when (ch) {
+                '\t' -> spaces += 2
+                ' ' -> spaces += 1
+                else -> break
+            }
+        }
+        return (spaces / 2).coerceIn(0, MAX_INDENT_LEVEL)
+    }
+}

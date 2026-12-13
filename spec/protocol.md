@@ -62,7 +62,8 @@ Jede nachfolgende Nachricht wird mit **ChaCha20-Poly1305** verschlüsselt:
 1. **`MANIFEST`:** Beide Seiten tauschen die Liste ihrer für diesen Peer freigegebenen Notizen aus (`PrivacyGuard`: Rolle `own` → `private` + `shared`; Rolle `partner` → nur `shared`):
    - `{ id, updatedAt, deletedAt, contentHash }`
 2. **`UPDATES`:** Jede Seite sendet Notizen, die beim Peer fehlen oder neuer/geändert sind (`SyncNotePayload`):
-   - `{ id, type, title, bodyText, checklist: [{ id, text, checked, sortOrder, updatedAt, deletedAt }], tags, visibility, color, isArchived, attachments: [{ id, sha256, mimeType, width, height, sizeBytes, createdAt, deletedAt }], createdAt, updatedAt, deletedAt, createdByDeviceId, createdByDeviceName }`
+   - `{ id, type, title, bodyText, checklist: [{ id, text, checked, sortOrder, indentLevel, updatedAt, deletedAt }], tags, visibility, color, isArchived, attachments: [{ id, sha256, mimeType, width, height, sizeBytes, createdAt, deletedAt }], createdAt, updatedAt, deletedAt, createdByDeviceId, createdByDeviceName }`
+   - `indentLevel` (Default `0`): Einrückungstiefe pro Checklisten-Eintrag (`0` = Hauptebene, `1` = 1. Unterebene, `2` = 2. Unterebene).
    - Wichtig: `createdByDeviceId` und `createdByDeviceName` werden bei Erstellung gesetzt und beim Sync niemals überschrieben.
    - `color` (Default `"default"`): einer der 9 Google-Keep-Töne (`default`, `coral`, `peach`, `sand`, `sage`, `mint`, `fog`, `lavender`, `blossom`).
    - `isArchived` (Default `false`): kennzeichnet archivierte Notizen; `deletedAt != null` kennzeichnet Notizen im Papierkorb (lokale Bereinigung nach 30 Tagen; Wiederherstellung setzt `deletedAt = null` und erhöht `updatedAt`).

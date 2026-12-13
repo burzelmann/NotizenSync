@@ -40,11 +40,12 @@ public struct ChecklistItem: Identifiable, Codable, Equatable, Sendable {
     public var text: String
     public var checked: Bool
     public var sortOrder: Int
+    public var indentLevel: Int
     public var updatedAt: Int64
     public var deletedAt: Int64?
 
     enum CodingKeys: String, CodingKey {
-        case id, text, checked, sortOrder, updatedAt, deletedAt
+        case id, text, checked, sortOrder, indentLevel, updatedAt, deletedAt
     }
 
     public init(
@@ -52,6 +53,7 @@ public struct ChecklistItem: Identifiable, Codable, Equatable, Sendable {
         text: String,
         checked: Bool = false,
         sortOrder: Int = 0,
+        indentLevel: Int = 0,
         updatedAt: Int64 = Int64(Date().timeIntervalSince1970 * 1000),
         deletedAt: Int64? = nil
     ) {
@@ -59,6 +61,7 @@ public struct ChecklistItem: Identifiable, Codable, Equatable, Sendable {
         self.text = text
         self.checked = checked
         self.sortOrder = sortOrder
+        self.indentLevel = min(2, max(0, indentLevel))
         self.updatedAt = updatedAt
         self.deletedAt = deletedAt
     }
@@ -69,6 +72,7 @@ public struct ChecklistItem: Identifiable, Codable, Equatable, Sendable {
         self.text = try c.decodeIfPresent(String.self, forKey: .text) ?? ""
         self.checked = try c.decodeIfPresent(Bool.self, forKey: .checked) ?? false
         self.sortOrder = try c.decodeIfPresent(Int.self, forKey: .sortOrder) ?? 0
+        self.indentLevel = min(2, max(0, (try c.decodeIfPresent(Int.self, forKey: .indentLevel)) ?? 0))
         self.updatedAt = try c.decodeIfPresent(Int64.self, forKey: .updatedAt) ?? 0
         self.deletedAt = try c.decodeIfPresent(Int64.self, forKey: .deletedAt)
     }
@@ -495,7 +499,7 @@ public struct SyncNotePayload: Codable, Equatable, Sendable {
     public func contentHash() -> String {
         let joinedChecklist = checklist
             .sorted { $0.id < $1.id }
-            .map { "\($0.id)|\($0.text)|\($0.checked)|\($0.sortOrder)|\($0.updatedAt)|\($0.deletedAt ?? -1)" }
+            .map { "\($0.id)|\($0.text)|\($0.checked)|\($0.sortOrder)|\($0.indentLevel)|\($0.updatedAt)|\($0.deletedAt ?? -1)" }
             .joined(separator: ";")
         let joinedAttachments = attachments
             .sorted { $0.id < $1.id }

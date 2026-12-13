@@ -596,6 +596,56 @@ final class NotizenCoreTests: XCTestCase {
         XCTAssertEqual(second.skippedNotes, 3)
     }
 
+    func testChecklistIndentationSubtreeMoveAndParentToggle() throws {
+        // Legacy JSON without indentLevel decodes as 0
+        let legacyData = #"{"id":"leg-1","text":"Alt","checked":false,"sortOrder":10,"updatedAt":100}"#.data(using: .utf8)!
+        let legacyItem = try JSONDecoder().decode(ChecklistItem.self, from: legacyData)
+        XCTAssertEqual(legacyItem.indentLevel, 0)
+
+        var items = [
+            ChecklistItem(id: "a", text: "A", sortOrder: 10, indentLevel: 0, updatedAt: 100),
+            ChecklistItem(id: "a1", text: "A1", sortOrder: 20, indentLevel: 0, updatedAt: 100),
+            ChecklistItem(id: "a2", text: "A2", sortOrder: 30, indentLevel: 0, updatedAt: 100),
+            ChecklistItem(id: "b", text: "B", sortOrder: 40, indentLevel: 0, updatedAt: 100),
+            ChecklistItem(id: "b1", text: "B1", sortOrder: 50, indentLevel: 0, updatedAt: 100),
+        ]
+
+        // First item cannot indent; second can indent to 1; third to 2
+        XCTAssertFalse(ChecklistTree.canIndent(in: items, index: 0))
+        XCTAssertTrue(ChecklistTree.canIndent(in: items, index: 1))
+        items = ChecklistTree.adjustIndent(in: items, index: 1, delta: 1, now: 200)
+        XCTAssertEqual(items[1].indentLevel, 1)
+        items = ChecklistTree.adjustIndent(in: items, index: 2, delta: 1, now: 200)
+        items = ChecklistTree.adjustIndent(in: items, index: 2, delta: 1, now: 200)
+        XCTAssertEqual(items[2].indentLevel, 2)
+        XCTAssertFalse(ChecklistTree.canIndent(in: items, index: 2)) // max depth 2
+        items = ChecklistTree.adjustIndent(in: items, index: 4, delta: 1, now: 200)
+        XCTAssertEqual(items[4].indentLevel, 1)
+
+        // Subtree move: move A [a, a1, a2] down past B [b, b1]
+        XCTAssertTrue(ChecklistTree.canMove(in: items, index: 0, delta: 1))
+        let movedDown = ChecklistTree.moveSubtree(in: items, index: 0, delta: 1, now: 300)
+        XCTAssertEqual(movedDown.map(\.id), ["b", "b1", "a", "a1", "a2"])
+        XCTAssertEqual(movedDown.map(\.indentLevel), [0, 1, 0, 1, 2])
+
+        // Move [a, a1, a2] back up past [b, b1]
+        let movedUp = ChecklistTree.moveSubtree(in: movedDown, index: 2, delta: -1, now: 400)
+        XCTAssertEqual(movedUp.map(\.id), ["a", "a1", "a2", "b", "b1"])
+
+        // Checking parent A auto-checks A1 and A2; unchecking A unchecks them
+        let checkedA = ChecklistTree.toggleChecked(in: movedUp, id: "a", now: 500)
+        XCTAssertEqual(checkedA.filter(\.checked).map(\.id), ["a", "a1", "a2"])
+        let uncheckedA = ChecklistTree.toggleChecked(in: checkedA, id: "a", now: 600)
+        XCTAssertTrue(uncheckedA.allSatisfy { !$0.checked })
+
+        // Sync hash & CRDT preserve indentLevel
+        let n0 = NoteRecord(id: "h1", type: .checklist, checklist: [ChecklistItem(id: "x", text: "X", indentLevel: 0, updatedAt: 10)])
+        let n2 = NoteRecord(id: "h1", type: .checklist, checklist: [ChecklistItem(id: "x", text: "X", indentLevel: 2, updatedAt: 20)])
+        XCTAssertNotEqual(SyncNotePayload(from: n0).contentHash(), SyncNotePayload(from: n2).contentHash())
+        let merged = HybridMerge.mergeChecklists(local: n0.checklist, remote: n2.checklist)
+        XCTAssertEqual(merged.first?.indentLevel, 2)
+    }
+
     private func makeTestPng(width: Int, height: Int, red: CGFloat, green: CGFloat, blue: CGFloat) throws -> Data {
         let cs = CGColorSpaceCreateDeviceRGB()
         let ctx = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4, space: cs, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!

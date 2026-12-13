@@ -77,6 +77,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import de.thomas.notizensync.core.ChecklistTree
 import de.thomas.notizensync.core.NoteListScope
 import de.thomas.notizensync.core.NoteRecord
 import de.thomas.notizensync.core.NoteType
@@ -798,7 +799,7 @@ private fun KeepNoteCard(
             }
 
             if (note.type == NoteType.CHECKLIST) {
-                val active = note.activeChecklist
+                val active = ChecklistTree.sortedActive(note.checklist)
                 val open = active.filter { !it.checked }
                 val doneCount = active.count { it.checked }
                 if (active.isEmpty()) {
@@ -810,6 +811,7 @@ private fun KeepNoteCard(
                 } else {
                     open.take(if (compactGrid) 4 else 3).forEach { item ->
                         Row(
+                            modifier = Modifier.padding(start = (item.indentLevel * 12).dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
