@@ -1,0 +1,29 @@
+# macOS / Xcode / Swift
+.DS_Store
+*.bak_*
+apple/.build/
+apple/build/
+apple/.swiftpm/
+**/xcuserdata/
+**/*.xcuserstate
+DerivedData/
+
+# Android / Gradle
+android/.gradle/
+android/.kotlin/
+android/build/
+android/app/build/
+android/local.properties
+android/.idea/
+*.iml
+*.apk
+*.aab
+*.jks
+*.keystore
+
+# Local runtime databases & keys
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+*.db
+peers.json

@@ -1,0 +1,17 @@
+{
+  "aeadNonceB64u" : "AAAAAAAAAAAAAAAH",
+  "alicePrivB64u" : "EBESExQVFhcYGRobHB0eHyAhIiMkJSYnKCkqKywtLi8",
+  "alicePubB64u" : "2J47rXlDfb7Z-ENBgwT0YP8Fx_6B_kqVd6gEy5Nn_2Y",
+  "bobPrivB64u" : "UFFSU1RVVldYWVpbXF1eX2BhYmNkZWZnaGlqa2xtbm8",
+  "bobPubB64u" : "OS0XSjizsb6vrx_oJIcIQcX6UxvG6v22QCwSRmRIjBw",
+  "ciphertextWithTagB64u" : "ucuDGjqwz6tcLxncfEF4w-t-kZ-UvANF00ckIf9E",
+  "counter" : 7,
+  "deviceId" : "pixel-9-test-id",
+  "helloNonceB64u" : "oKGio6SlpqeoqaqrrK2urw",
+  "helloProofB64u" : "kOfbOvzQXiANqrjqM6qsZiSXmlc5G5Eeh3m_1DDMId4",
+  "i2rKeyB64u" : "dFW_YvJm-mGPPZjImtIAHNgmuM3xbMHjogmrjrvP2jw",
+  "pairingSecretB64u" : "AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyA",
+  "plaintextUtf8" : "{\"type\":\"ACK\"}",
+  "r2iKeyB64u" : "G1Id5LwwbxoFDC-jQQP6L8ECSQa24e1eAJMP-c1YSTM",
+  "sharedSecretB64u" : "ziM8WVrZl2UeGKA93c_W1tZaxLzN6qG7ei8AZ7U1Y0I"
+}

@@ -1,0 +1,509 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 56;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		B6E7B3C87775D9F77E5E4AE4 /* AttachmentStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93F785C891B57C3E197D58C2 /* AttachmentStore.swift */; };
+		75AB63CE56725FD93607E9F7 /* BackupAndImport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4037F2701A005B575E43FFE8 /* BackupAndImport.swift */; };
+		13F16BA7D5598235300083F8 /* HybridMerge.swift in Sources */ = {isa = PBXBuildFile; fileRef = A0C8298F40B997E02242A9BE /* HybridMerge.swift */; };
+		EEB271DFA7DAC39C9C7145DA /* LanSyncManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = B14225C6456B36F8991AB5A6 /* LanSyncManager.swift */; };
+		7D583A983E93AED5D912E868 /* MiniZip.swift in Sources */ = {isa = PBXBuildFile; fileRef = 55235686C37932C3131172BB /* MiniZip.swift */; };
+		B4F2A111CF19712A89DD48E6 /* Models.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3678685284C171747BB3775A /* Models.swift */; };
+		A7AE13861F0ED2E8380BE254 /* NotesDatabase.swift in Sources */ = {isa = PBXBuildFile; fileRef = B282FF249E3573DA9253B67E /* NotesDatabase.swift */; };
+		7699E87AF230CFF30AB9790E /* PeerStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 65D72E7FFA7C882359A3A237 /* PeerStore.swift */; };
+		72B87EE22823F4EA0AD541D5 /* PrivacyGuard.swift in Sources */ = {isa = PBXBuildFile; fileRef = B7FF0E73E2588EDC372E4CDA /* PrivacyGuard.swift */; };
+		5C7FBBD74CF1F09292AE905C /* SyncCrypto.swift in Sources */ = {isa = PBXBuildFile; fileRef = E98F7E8383E523FB0DFB1A15 /* SyncCrypto.swift */; };
+		489495079EE4B9B7FBBC5A82 /* SyncProtocol.swift in Sources */ = {isa = PBXBuildFile; fileRef = EB02B2E091A225B2393FDD4D /* SyncProtocol.swift */; };
+		2285E31BC6A547FF38A65571 /* BackupImportView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F4B004B4E89FA5372D45EFEF /* BackupImportView.swift */; };
+		5BF83ED0989FDC8997AD3622 /* BackupImportView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F4B004B4E89FA5372D45EFEF /* BackupImportView.swift */; };
+		EDE8A69D68E65FEF080CB95F /* HistoryDiffView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E9C348A665857495D32D59B0 /* HistoryDiffView.swift */; };
+		F1AEEA458A83499D2CF0A268 /* HistoryDiffView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E9C348A665857495D32D59B0 /* HistoryDiffView.swift */; };
+		BE85631B7CBC08E52F79D537 /* KeepTheme.swift in Sources */ = {isa = PBXBuildFile; fileRef = B6B442B0C091CC9915D2BB98 /* KeepTheme.swift */; };
+		9453B5BBFA38FE46F05BF1F8 /* KeepTheme.swift in Sources */ = {isa = PBXBuildFile; fileRef = B6B442B0C091CC9915D2BB98 /* KeepTheme.swift */; };
+		1A8AD1E439A35D778B93DA13 /* NoteEditorView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 60298C876C34EE86AC2C060A /* NoteEditorView.swift */; };
+		783E24BF67AB32809C684E0B /* NoteEditorView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 60298C876C34EE86AC2C060A /* NoteEditorView.swift */; };
+		658F380CC2936F46482F693D /* NotizenSyncApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E776B7F67B9C68772BBA4E5 /* NotizenSyncApp.swift */; };
+		9124A20DC7D7C52344070095 /* NotizenSyncApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E776B7F67B9C68772BBA4E5 /* NotizenSyncApp.swift */; };
+		02F62669B07C1CE411449A2B /* PairingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 862416B33BF5C813549F79A9 /* PairingView.swift */; };
+		A5E5B5EE9E64ED8D038E5F65 /* PairingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 862416B33BF5C813549F79A9 /* PairingView.swift */; };
+		34DAB81FA7C7C4BFAD3FD7F4 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = FAB5CB8285FF21E8F76C0E19 /* Assets.xcassets */; };
+		8A23A9EE0144403766422DDB /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = FAB5CB8285FF21E8F76C0E19 /* Assets.xcassets */; };
+		345915753608CDD3045D6CDC /* libsqlite3.tbd in Frameworks */ = {isa = PBXBuildFile; fileRef = 417811CD5FA00E17E977AFA4 /* libsqlite3.tbd */; };
+		99BA7FFBD850DC981B3C0EE3 /* libsqlite3.tbd in Frameworks */ = {isa = PBXBuildFile; fileRef = 417811CD5FA00E17E977AFA4 /* libsqlite3.tbd */; };
+		15D2F9F3156A93DCA4CA79EB /* libsqlite3.tbd in Frameworks */ = {isa = PBXBuildFile; fileRef = 417811CD5FA00E17E977AFA4 /* libsqlite3.tbd */; };
+		52A7CE93224181CC429B86CB /* NotizenCore.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 0420A950AF394B0FFCF37A6C /* NotizenCore.framework */; };
+		B83F7BC8B6E719A81FE42EC9 /* NotizenCore.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 0420A950AF394B0FFCF37A6C /* NotizenCore.framework */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		B662F09A167A2339D533E50D /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = CCA37BE90844B343E7BC1010 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = BEA3B0FEC55F6CF1A57B01E3;
+			remoteInfo = NotizenCore;
+		};
+		3717AC25856C02B99FFF689A /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = CCA37BE90844B343E7BC1010 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = BEA3B0FEC55F6CF1A57B01E3;
+			remoteInfo = NotizenCore;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXFileReference section */
+		93F785C891B57C3E197D58C2 /* AttachmentStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "AttachmentStore.swift"; path = "Sources/NotizenCore/AttachmentStore.swift"; sourceTree = "<group>"; };
+		4037F2701A005B575E43FFE8 /* BackupAndImport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "BackupAndImport.swift"; path = "Sources/NotizenCore/BackupAndImport.swift"; sourceTree = "<group>"; };
+		A0C8298F40B997E02242A9BE /* HybridMerge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "HybridMerge.swift"; path = "Sources/NotizenCore/HybridMerge.swift"; sourceTree = "<group>"; };
+		B14225C6456B36F8991AB5A6 /* LanSyncManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "LanSyncManager.swift"; path = "Sources/NotizenCore/LanSyncManager.swift"; sourceTree = "<group>"; };
+		55235686C37932C3131172BB /* MiniZip.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "MiniZip.swift"; path = "Sources/NotizenCore/MiniZip.swift"; sourceTree = "<group>"; };
+		3678685284C171747BB3775A /* Models.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "Models.swift"; path = "Sources/NotizenCore/Models.swift"; sourceTree = "<group>"; };
+		B282FF249E3573DA9253B67E /* NotesDatabase.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "NotesDatabase.swift"; path = "Sources/NotizenCore/NotesDatabase.swift"; sourceTree = "<group>"; };
+		65D72E7FFA7C882359A3A237 /* PeerStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "PeerStore.swift"; path = "Sources/NotizenCore/PeerStore.swift"; sourceTree = "<group>"; };
+		B7FF0E73E2588EDC372E4CDA /* PrivacyGuard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "PrivacyGuard.swift"; path = "Sources/NotizenCore/PrivacyGuard.swift"; sourceTree = "<group>"; };
+		E98F7E8383E523FB0DFB1A15 /* SyncCrypto.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "SyncCrypto.swift"; path = "Sources/NotizenCore/SyncCrypto.swift"; sourceTree = "<group>"; };
+		EB02B2E091A225B2393FDD4D /* SyncProtocol.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "SyncProtocol.swift"; path = "Sources/NotizenCore/SyncProtocol.swift"; sourceTree = "<group>"; };
+		F4B004B4E89FA5372D45EFEF /* BackupImportView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "BackupImportView.swift"; path = "Sources/NotizenSyncApp/BackupImportView.swift"; sourceTree = "<group>"; };
+		E9C348A665857495D32D59B0 /* HistoryDiffView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "HistoryDiffView.swift"; path = "Sources/NotizenSyncApp/HistoryDiffView.swift"; sourceTree = "<group>"; };
+		B6B442B0C091CC9915D2BB98 /* KeepTheme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "KeepTheme.swift"; path = "Sources/NotizenSyncApp/KeepTheme.swift"; sourceTree = "<group>"; };
+		60298C876C34EE86AC2C060A /* NoteEditorView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "NoteEditorView.swift"; path = "Sources/NotizenSyncApp/NoteEditorView.swift"; sourceTree = "<group>"; };
+		5E776B7F67B9C68772BBA4E5 /* NotizenSyncApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "NotizenSyncApp.swift"; path = "Sources/NotizenSyncApp/NotizenSyncApp.swift"; sourceTree = "<group>"; };
+		862416B33BF5C813549F79A9 /* PairingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "PairingView.swift"; path = "Sources/NotizenSyncApp/PairingView.swift"; sourceTree = "<group>"; };
+		FAB5CB8285FF21E8F76C0E19 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; name = "Assets.xcassets"; path = "Resources/Assets.xcassets"; sourceTree = "<group>"; };
+		7D9FC5BECBD889DFA328324D /* Info-macOS.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; name = "Info-macOS.plist"; path = "Configs/Info-macOS.plist"; sourceTree = "<group>"; };
+		AD60D707217C53F3F1131F9F /* Info-iOS.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; name = "Info-iOS.plist"; path = "Configs/Info-iOS.plist"; sourceTree = "<group>"; };
+		417811CD5FA00E17E977AFA4 /* libsqlite3.tbd */ = {isa = PBXFileReference; lastKnownFileType = "sourcecode.text-based-dylib-definition"; name = "libsqlite3.tbd"; path = "usr/lib/libsqlite3.tbd"; sourceTree = SDKROOT; };
+		0420A950AF394B0FFCF37A6C /* NotizenCore.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; includeInIndex = 0; path = "NotizenCore.framework"; sourceTree = BUILT_PRODUCTS_DIR; };
+		2AF690F036F4D83F5D301745 /* NotizenSync.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "NotizenSync.app"; sourceTree = BUILT_PRODUCTS_DIR; };
+		4E9D4FC6A12696E04A59CF20 /* NotizenSynciOS.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "NotizenSynciOS.app"; sourceTree = BUILT_PRODUCTS_DIR; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		770804DE4AB4339F9D5D1F81 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				345915753608CDD3045D6CDC /* libsqlite3.tbd in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		79748982A97843BD36611807 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				52A7CE93224181CC429B86CB /* NotizenCore.framework in Frameworks */,
+				99BA7FFBD850DC981B3C0EE3 /* libsqlite3.tbd in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		9E0214A789ACABC4413CD95E /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				B83F7BC8B6E719A81FE42EC9 /* NotizenCore.framework in Frameworks */,
+				15D2F9F3156A93DCA4CA79EB /* libsqlite3.tbd in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		B9340614599AB78F485950C7 = {
+			isa = PBXGroup;
+			children = (
+				DA3EB179D6EE613492F299B1 /* NotizenCore */,
+				82CF2A43A7100F086D7FCFDD /* NotizenSyncApp */,
+				AAE953452CCD6DDD91445CEA /* Resources */,
+				D5A68EAABFB03DE6EDEDEC0C /* Configs */,
+				649F037DD903349A9F8F2971 /* Frameworks */,
+				547D009064F7C3F13BEF3460 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		DA3EB179D6EE613492F299B1 /* NotizenCore */ = {
+			isa = PBXGroup;
+			children = (
+				93F785C891B57C3E197D58C2 /* AttachmentStore.swift */,
+				4037F2701A005B575E43FFE8 /* BackupAndImport.swift */,
+				A0C8298F40B997E02242A9BE /* HybridMerge.swift */,
+				B14225C6456B36F8991AB5A6 /* LanSyncManager.swift */,
+				55235686C37932C3131172BB /* MiniZip.swift */,
+				3678685284C171747BB3775A /* Models.swift */,
+				B282FF249E3573DA9253B67E /* NotesDatabase.swift */,
+				65D72E7FFA7C882359A3A237 /* PeerStore.swift */,
+				B7FF0E73E2588EDC372E4CDA /* PrivacyGuard.swift */,
+				E98F7E8383E523FB0DFB1A15 /* SyncCrypto.swift */,
+				EB02B2E091A225B2393FDD4D /* SyncProtocol.swift */,
+			);
+			name = NotizenCore;
+			sourceTree = "<group>";
+		};
+		82CF2A43A7100F086D7FCFDD /* NotizenSyncApp */ = {
+			isa = PBXGroup;
+			children = (
+				F4B004B4E89FA5372D45EFEF /* BackupImportView.swift */,
+				E9C348A665857495D32D59B0 /* HistoryDiffView.swift */,
+				B6B442B0C091CC9915D2BB98 /* KeepTheme.swift */,
+				60298C876C34EE86AC2C060A /* NoteEditorView.swift */,
+				5E776B7F67B9C68772BBA4E5 /* NotizenSyncApp.swift */,
+				862416B33BF5C813549F79A9 /* PairingView.swift */,
+			);
+			name = NotizenSyncApp;
+			sourceTree = "<group>";
+		};
+		AAE953452CCD6DDD91445CEA /* Resources */ = {
+			isa = PBXGroup;
+			children = (
+				FAB5CB8285FF21E8F76C0E19 /* Assets.xcassets */,
+			);
+			name = Resources;
+			sourceTree = "<group>";
+		};
+		D5A68EAABFB03DE6EDEDEC0C /* Configs */ = {
+			isa = PBXGroup;
+			children = (
+				7D9FC5BECBD889DFA328324D /* Info-macOS.plist */,
+				AD60D707217C53F3F1131F9F /* Info-iOS.plist */,
+			);
+			name = Configs;
+			sourceTree = "<group>";
+		};
+		649F037DD903349A9F8F2971 /* Frameworks */ = {
+			isa = PBXGroup;
+			children = (
+				417811CD5FA00E17E977AFA4 /* libsqlite3.tbd */,
+			);
+			name = Frameworks;
+			sourceTree = "<group>";
+		};
+		547D009064F7C3F13BEF3460 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				0420A950AF394B0FFCF37A6C /* NotizenCore.framework */,
+				2AF690F036F4D83F5D301745 /* NotizenSync.app */,
+				4E9D4FC6A12696E04A59CF20 /* NotizenSynciOS.app */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		BEA3B0FEC55F6CF1A57B01E3 /* NotizenCore */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = E01DBF3FD602494EA2B10757 /* Build configuration list for PBXNativeTarget "NotizenCore" */;
+			buildPhases = (
+				A0537E060A12BC9123860557 /* Sources */,
+				770804DE4AB4339F9D5D1F81 /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = NotizenCore;
+			productName = NotizenCore;
+			productReference = 0420A950AF394B0FFCF37A6C /* NotizenCore.framework */;
+			productType = "com.apple.product-type.framework";
+		};
+		465D4B14C7804747552F4D06 /* NotizenSyncMac */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 929D57D13C07DEBAA008E029 /* Build configuration list for PBXNativeTarget "NotizenSyncMac" */;
+			buildPhases = (
+				8D4E2A98F41072C157E8332C /* Sources */,
+				79748982A97843BD36611807 /* Frameworks */,
+				ED8C108B103B81789E0C4983 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				C5AA223AF72743585B51B7C0 /* PBXTargetDependency */,
+			);
+			name = NotizenSyncMac;
+			productName = NotizenSync;
+			productReference = 2AF690F036F4D83F5D301745 /* NotizenSync.app */;
+			productType = "com.apple.product-type.application";
+		};
+		923C48E9AA39AD6436A5ED93 /* NotizenSynciOS */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 995ED2B8D41C78CB55EB132B /* Build configuration list for PBXNativeTarget "NotizenSynciOS" */;
+			buildPhases = (
+				617A8F627109FBDF98F3027B /* Sources */,
+				9E0214A789ACABC4413CD95E /* Frameworks */,
+				C4F1E7FBC49B7EA8C1060247 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				182AB72A489F31F06D13EE05 /* PBXTargetDependency */,
+			);
+			name = NotizenSynciOS;
+			productName = NotizenSynciOS;
+			productReference = 4E9D4FC6A12696E04A59CF20 /* NotizenSynciOS.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		CCA37BE90844B343E7BC1010 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastUpgradeCheck = 2720;
+			};
+			buildConfigurationList = 7EF2517A8FE63F4681EC5EEA /* Build configuration list for PBXProject "NotizenSync" */;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = de;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				de,
+				Base,
+			);
+			mainGroup = B9340614599AB78F485950C7;
+			productRefGroup = 547D009064F7C3F13BEF3460 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				BEA3B0FEC55F6CF1A57B01E3 /* NotizenCore */,
+				465D4B14C7804747552F4D06 /* NotizenSyncMac */,
+				923C48E9AA39AD6436A5ED93 /* NotizenSynciOS */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		ED8C108B103B81789E0C4983 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				34DAB81FA7C7C4BFAD3FD7F4 /* Assets.xcassets in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		C4F1E7FBC49B7EA8C1060247 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				8A23A9EE0144403766422DDB /* Assets.xcassets in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		A0537E060A12BC9123860557 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				B6E7B3C87775D9F77E5E4AE4 /* AttachmentStore.swift */,
+				75AB63CE56725FD93607E9F7 /* BackupAndImport.swift */,
+				13F16BA7D5598235300083F8 /* HybridMerge.swift */,
+				EEB271DFA7DAC39C9C7145DA /* LanSyncManager.swift */,
+				7D583A983E93AED5D912E868 /* MiniZip.swift */,
+				B4F2A111CF19712A89DD48E6 /* Models.swift */,
+				A7AE13861F0ED2E8380BE254 /* NotesDatabase.swift */,
+				7699E87AF230CFF30AB9790E /* PeerStore.swift */,
+				72B87EE22823F4EA0AD541D5 /* PrivacyGuard.swift */,
+				5C7FBBD74CF1F09292AE905C /* SyncCrypto.swift */,
+				489495079EE4B9B7FBBC5A82 /* SyncProtocol.swift */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		8D4E2A98F41072C157E8332C /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				2285E31BC6A547FF38A65571 /* BackupImportView.swift */,
+				EDE8A69D68E65FEF080CB95F /* HistoryDiffView.swift */,
+				BE85631B7CBC08E52F79D537 /* KeepTheme.swift */,
+				1A8AD1E439A35D778B93DA13 /* NoteEditorView.swift */,
+				658F380CC2936F46482F693D /* NotizenSyncApp.swift */,
+				02F62669B07C1CE411449A2B /* PairingView.swift */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		617A8F627109FBDF98F3027B /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				5BF83ED0989FDC8997AD3622 /* BackupImportView.swift */,
+				F1AEEA458A83499D2CF0A268 /* HistoryDiffView.swift */,
+				9453B5BBFA38FE46F05BF1F8 /* KeepTheme.swift */,
+				783E24BF67AB32809C684E0B /* NoteEditorView.swift */,
+				9124A20DC7D7C52344070095 /* NotizenSyncApp.swift */,
+				A5E5B5EE9E64ED8D038E5F65 /* PairingView.swift */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		C5AA223AF72743585B51B7C0 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = BEA3B0FEC55F6CF1A57B01E3 /* NotizenCore */;
+			targetProxy = B662F09A167A2339D533E50D /* PBXContainerItemProxy */;
+		};
+		182AB72A489F31F06D13EE05 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = BEA3B0FEC55F6CF1A57B01E3 /* NotizenCore */;
+			targetProxy = 3717AC25856C02B99FFF689A /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		7F8F5E31FFFEF15AA4B57253 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CLANG_ENABLE_MODULES = YES;
+				ENABLE_TESTABILITY = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				ONLY_ACTIVE_ARCH = YES;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 6.0;
+			};
+			name = Debug;
+		};
+		A4E767B00A47D2079AA9466A /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CLANG_ENABLE_MODULES = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_VERSION = 6.0;
+			};
+			name = Release;
+		};
+		42A40DE6983D66171BF538E5 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				DEFINES_MODULE = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				MACH_O_TYPE = staticlib;
+				PRODUCT_BUNDLE_IDENTIFIER = de.thomas.notizensync.core;
+				PRODUCT_NAME = NotizenCore;
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator macosx";
+				SUPPORTS_MACCATALYST = NO;
+			};
+			name = Debug;
+		};
+		8EE73827954F3A277F2150C2 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				DEFINES_MODULE = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				MACH_O_TYPE = staticlib;
+				PRODUCT_BUNDLE_IDENTIFIER = de.thomas.notizensync.core;
+				PRODUCT_NAME = NotizenCore;
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator macosx";
+				SUPPORTS_MACCATALYST = NO;
+			};
+			name = Release;
+		};
+		BF30FBF25659C937C52203CC /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				COMBINE_HIDPI_IMAGES = YES;
+				INFOPLIST_FILE = Configs/Info-macOS.plist;
+				PRODUCT_BUNDLE_IDENTIFIER = de.thomas.notizensync;
+				PRODUCT_NAME = NotizenSync;
+				SDKROOT = macosx;
+				SUPPORTED_PLATFORMS = macosx;
+			};
+			name = Debug;
+		};
+		12E635A1C1C5905C9D7ACA56 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				COMBINE_HIDPI_IMAGES = YES;
+				INFOPLIST_FILE = Configs/Info-macOS.plist;
+				PRODUCT_BUNDLE_IDENTIFIER = de.thomas.notizensync;
+				PRODUCT_NAME = NotizenSync;
+				SDKROOT = macosx;
+				SUPPORTED_PLATFORMS = macosx;
+			};
+			name = Release;
+		};
+		E281C0B81D85C35CF9CEB8C1 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_STYLE = Automatic;
+				INFOPLIST_FILE = Configs/Info-iOS.plist;
+				PRODUCT_BUNDLE_IDENTIFIER = de.thomas.notizensync;
+				PRODUCT_NAME = NotizenSync;
+				SDKROOT = iphoneos;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		9FA2C24C8A7C17B111074835 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_STYLE = Automatic;
+				INFOPLIST_FILE = Configs/Info-iOS.plist;
+				PRODUCT_BUNDLE_IDENTIFIER = de.thomas.notizensync;
+				PRODUCT_NAME = NotizenSync;
+				SDKROOT = iphoneos;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		7EF2517A8FE63F4681EC5EEA /* Build configuration list for PBXProject "NotizenSync" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				7F8F5E31FFFEF15AA4B57253 /* Debug */,
+				A4E767B00A47D2079AA9466A /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		E01DBF3FD602494EA2B10757 /* Build configuration list for PBXNativeTarget "NotizenCore" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				42A40DE6983D66171BF538E5 /* Debug */,
+				8EE73827954F3A277F2150C2 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		929D57D13C07DEBAA008E029 /* Build configuration list for PBXNativeTarget "NotizenSyncMac" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				BF30FBF25659C937C52203CC /* Debug */,
+				12E635A1C1C5905C9D7ACA56 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		995ED2B8D41C78CB55EB132B /* Build configuration list for PBXNativeTarget "NotizenSynciOS" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				E281C0B81D85C35CF9CEB8C1 /* Debug */,
+				9FA2C24C8A7C17B111074835 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+
+	};
+	rootObject = CCA37BE90844B343E7BC1010 /* Project object */;
+}
