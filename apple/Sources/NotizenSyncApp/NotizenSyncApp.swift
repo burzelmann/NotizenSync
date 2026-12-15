@@ -72,6 +72,7 @@ final class AppModel: ObservableObject {
     @Published var attachmentRefreshTick: Int = 0
 
     private var debouncedSyncTask: Task<Void, Never>?
+    private var syncFeedbackClearTask: Task<Void, Never>?
     private var activeEditorFlush: (id: String, flush: () -> Void)?
 
     init() {
@@ -220,7 +221,15 @@ final class AppModel: ObservableObject {
         }
     }
 
+    func dismissSyncFeedback() {
+        syncFeedbackClearTask?.cancel()
+        syncFeedbackClearTask = nil
+        syncFeedback = nil
+    }
+
     func triggerSyncNow(deviceId: String? = nil) async {
+        syncFeedbackClearTask?.cancel()
+        syncFeedbackClearTask = nil
         if let deviceId {
             guard lanSync.syncStatus.peers.contains(where: { $0.deviceId == deviceId && $0.online }) else {
                 syncFeedback = "Gerät ist aktuell nicht im WLAN online."
@@ -245,7 +254,14 @@ final class AppModel: ObservableObject {
         if let firstErr = res.errors.first {
             syncFeedback = firstErr
         } else {
-            syncFeedback = "✓ Sync OK (\(res.receivedNotes) empfangen, \(res.sentNotes) gesendet)"
+            let msg = "✓ Sync OK (\(res.receivedNotes) empfangen, \(res.sentNotes) gesendet)"
+            syncFeedback = msg
+            syncFeedbackClearTask = Task { @MainActor [weak self] in
+                try? await Task.sleep(for: .seconds(4))
+                guard !Task.isCancelled else { return }
+                self?.syncFeedback = nil
+                self?.syncFeedbackClearTask = nil
+            }
         }
     }
 
@@ -586,6 +602,9 @@ struct NotesListColumn: View {
             #if os(iOS)
             iosScopeBar
             iosOnlineDevicesBar
+            iosSyncFeedbackBanner
+                .animation(.easeInOut(duration: 0.2), value: model.syncingManual)
+                .animation(.easeInOut(duration: 0.2), value: model.syncFeedback)
             #endif
 
             if model.scope == .trash {
@@ -616,12 +635,18 @@ struct NotesListColumn: View {
                             Label("Backup", systemImage: "externaldrive.badge.plus")
                         }
                     }
+                    let isSyncing = model.syncingManual || lanSync.syncStatus.state == .syncing
                     Button {
                         Task { await model.triggerSyncNow() }
                     } label: {
-                        Image(systemName: "arrow.triangle.2.circlepath")
+                        if isSyncing {
+                            ProgressView()
+                                .controlSize(.small)
+                        } else {
+                            Image(systemName: "arrow.triangle.2.circlepath")
+                        }
                     }
-                    .disabled(model.syncingManual || !lanSync.hasOnlineSyncPeer)
+                    .disabled(isSyncing || !lanSync.hasOnlineSyncPeer)
                     Button(action: onOpenPairing) {
                         Label("Geräte", systemImage: "qrcode")
                     }
@@ -770,6 +795,52 @@ struct NotesListColumn: View {
                     }
                 }
             }
+            .padding(.horizontal, 12)
+            .padding(.top, 6)
+        }
+    }
+
+    @ViewBuilder
+    private var iosSyncFeedbackBanner: some View {
+        let isSyncing = model.syncingManual || lanSync.syncStatus.state == .syncing
+        if isSyncing {
+            HStack(spacing: 8) {
+                ProgressView()
+                    .controlSize(.small)
+                Text("Synchronisiere mit WLAN-Geräten…")
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(.secondary)
+                Spacer()
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
+            .background(Color.accentColor.opacity(0.10))
+            .clipShape(RoundedRectangle(cornerRadius: 10))
+            .padding(.horizontal, 12)
+            .padding(.top, 6)
+        } else if let feedback = model.syncFeedback {
+            let isOk = feedback.hasPrefix("✓")
+            HStack(spacing: 8) {
+                Image(systemName: isOk ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
+                    .foregroundStyle(isOk ? Color.green : Color.orange)
+                Text(feedback)
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(.primary)
+                Spacer()
+                Button {
+                    model.dismissSyncFeedback()
+                } label: {
+                    Image(systemName: "xmark")
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                        .padding(4)
+                }
+                .buttonStyle(.plain)
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
+            .background((isOk ? Color.green : Color.orange).opacity(0.12))
+            .clipShape(RoundedRectangle(cornerRadius: 10))
             .padding(.horizontal, 12)
             .padding(.top, 6)
         }
