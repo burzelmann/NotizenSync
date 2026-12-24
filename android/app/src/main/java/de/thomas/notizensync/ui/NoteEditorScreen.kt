@@ -12,7 +12,9 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.verticalDrag
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
@@ -86,6 +88,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -96,12 +99,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -889,8 +894,16 @@ fun NoteEditorScreen(
                 var draggedItemId by remember { mutableStateOf<String?>(null) }
                 var dragOffsetY by remember { mutableFloatStateOf(0f) }
                 val itemHeights = remember { mutableStateMapOf<String, Int>() }
-                val spacingPx = with(LocalDensity.current) { 12.dp.toPx() }
+                val handleBounds = remember { mutableStateMapOf<String, Rect>() }
+                var listCoordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
+                val spacingPx = with(LocalDensity.current) { 8.dp.toPx() }
                 val haptic = LocalHapticFeedback.current
+
+                LaunchedEffect(openItems) {
+                    val activeIds = openItems.map { it.id }.toSet()
+                    itemHeights.keys.retainAll(activeIds)
+                    handleBounds.keys.retainAll(activeIds)
+                }
 
                 fun applyOpenItemsUpdate(updatedOpen: List<ChecklistItem>) {
                     val byId = updatedOpen.associateBy { it.id }
@@ -954,94 +967,115 @@ fun NoteEditorScreen(
                     }
                 }
 
-                openItems.forEachIndexed { idx, item ->
-                    val isDragged = item.id in draggedSubtreeIds
-                    val rowModifier = Modifier
-                        .onGloballyPositioned { coords ->
-                            itemHeights[item.id] = coords.size.height
-                        }
-                        .zIndex(if (isDragged) 10f else 0f)
-                        .graphicsLayer {
-                            translationY = if (isDragged) dragOffsetY else 0f
-                        }
-                    val dragHandleModifier = Modifier.pointerInput(item.id) {
-                        detectVerticalDragGestures(
-                            onDragStart = {
-                                draggedItemId = item.id
-                                dragOffsetY = 0f
-                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                            },
-                            onDragEnd = {
-                                draggedItemId = null
-                                dragOffsetY = 0f
-                            },
-                            onDragCancel = {
-                                draggedItemId = null
-                                dragOffsetY = 0f
-                            },
-                            onVerticalDrag = { change, dragAmount ->
-                                change.consume()
-                                dragOffsetY += dragAmount
-                                val current = latestOpenItems
-                                val curIdx = current.indexOfFirst { it.id == item.id }
-                                if (curIdx < 0) return@detectVerticalDragGestures
-                                val blockRange = ChecklistTree.subtreeRange(current, curIdx)
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .onGloballyPositioned { listCoordinates = it }
+                        .pointerInput(Unit) {
+                            awaitEachGesture {
+                                val down = awaitFirstDown(requireUnconsumed = false)
+                                if (latestOpenItems.size <= 1) return@awaitEachGesture
+                                val hitEntry = handleBounds.entries.firstOrNull { (id, rect) ->
+                                    latestOpenItems.any { it.id == id } && rect.inflate(8f).contains(down.position)
+                                } ?: return@awaitEachGesture
+                                val targetId = hitEntry.key
+                                down.consume()
+                                try {
+                                    draggedItemId = targetId
+                                    dragOffsetY = 0f
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    var lastY = down.position.y
+                                    verticalDrag(down.id) { change ->
+                                        val dy = change.position.y - lastY
+                                        lastY = change.position.y
+                                        change.consume()
+                                        dragOffsetY += dy
+                                        val current = latestOpenItems
+                                        val curIdx = current.indexOfFirst { it.id == targetId }
+                                        if (curIdx < 0) return@verticalDrag
+                                        val blockRange = ChecklistTree.subtreeRange(current, curIdx)
 
-                                if (dragOffsetY > 0f && blockRange.last + 1 < current.size) {
-                                    val nextRange = ChecklistTree.subtreeRange(current, blockRange.last + 1)
-                                    val nextHeight = nextRange.sumOf { itemHeights[current[it].id] ?: 110 } +
-                                        nextRange.count() * spacingPx
-                                    if (dragOffsetY > nextHeight / 2f) {
-                                        val now = System.currentTimeMillis()
-                                        latestApplyOpen(ChecklistTree.moveSubtree(current, curIdx, 1, now))
-                                        dragOffsetY -= nextHeight
-                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        if (dragOffsetY > 0f && blockRange.last + 1 < current.size) {
+                                            val nextRange = ChecklistTree.subtreeRange(current, blockRange.last + 1)
+                                            val nextHeight = nextRange.sumOf { itemHeights[current[it].id] ?: 110 } +
+                                                nextRange.count() * spacingPx
+                                            if (dragOffsetY > nextHeight / 2f) {
+                                                val now = System.currentTimeMillis()
+                                                latestApplyOpen(ChecklistTree.moveSubtree(current, curIdx, 1, now))
+                                                dragOffsetY -= nextHeight
+                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            }
+                                        } else if (dragOffsetY < 0f && blockRange.first > 0) {
+                                            var prevStart = blockRange.first - 1
+                                            val blockLevel = current[blockRange.first].indentLevel
+                                            while (prevStart > 0 && current[prevStart].indentLevel > blockLevel) {
+                                                prevStart--
+                                            }
+                                            val prevCount = blockRange.first - prevStart
+                                            val prevHeight = (prevStart until blockRange.first).sumOf { itemHeights[current[it].id] ?: 110 } +
+                                                prevCount * spacingPx
+                                            if (-dragOffsetY > prevHeight / 2f) {
+                                                val now = System.currentTimeMillis()
+                                                latestApplyOpen(ChecklistTree.moveSubtree(current, curIdx, -1, now))
+                                                dragOffsetY += prevHeight
+                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            }
+                                        }
                                     }
-                                } else if (dragOffsetY < 0f && blockRange.first > 0) {
-                                    var prevStart = blockRange.first - 1
-                                    val blockLevel = current[blockRange.first].indentLevel
-                                    while (prevStart > 0 && current[prevStart].indentLevel > blockLevel) {
-                                        prevStart--
-                                    }
-                                    val prevCount = blockRange.first - prevStart
-                                    val prevHeight = (prevStart until blockRange.first).sumOf { itemHeights[current[it].id] ?: 110 } +
-                                        prevCount * spacingPx
-                                    if (-dragOffsetY > prevHeight / 2f) {
-                                        val now = System.currentTimeMillis()
-                                        latestApplyOpen(ChecklistTree.moveSubtree(current, curIdx, -1, now))
-                                        dragOffsetY += prevHeight
-                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    }
+                                } finally {
+                                    draggedItemId = null
+                                    dragOffsetY = 0f
                                 }
                             }
-                        )
+                        },
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    openItems.forEachIndexed { idx, item ->
+                        key(item.id) {
+                            val isDragged = item.id in draggedSubtreeIds
+                            val rowModifier = Modifier
+                                .onGloballyPositioned { coords ->
+                                    itemHeights[item.id] = coords.size.height
+                                }
+                                .zIndex(if (isDragged) 10f else 0f)
+                                .graphicsLayer {
+                                    translationY = if (isDragged) dragOffsetY else 0f
+                                }
+                            ChecklistItemRow(
+                                item = item,
+                                canIndent = ChecklistTree.canIndent(openItems, idx),
+                                canOutdent = ChecklistTree.canOutdent(openItems, idx),
+                                showDragHandle = openItems.size > 1,
+                                isDragged = isDragged,
+                                onHandlePositioned = { coords ->
+                                    if (draggedItemId == null) {
+                                        val parent = listCoordinates
+                                        if (parent != null && parent.isAttached && coords.isAttached) {
+                                            handleBounds[item.id] = parent.localBoundingBoxOf(coords, clipBounds = false)
+                                        }
+                                    }
+                                },
+                                rowModifier = rowModifier,
+                                onToggle = {
+                                    val now = System.currentTimeMillis()
+                                    checklist = ChecklistTree.toggleChecked(checklist, item.id, now)
+                                    markDirty()
+                                },
+                                onTextChange = { text ->
+                                    val now = System.currentTimeMillis()
+                                    checklist = checklist.map {
+                                        if (it.id == item.id) it.copy(text = text, updatedAt = now) else it
+                                    }
+                                    markDirty()
+                                },
+                                onIndent = { delta ->
+                                    val now = System.currentTimeMillis()
+                                    applyOpenItemsUpdate(ChecklistTree.adjustIndent(openItems, idx, delta, now))
+                                },
+                                onDelete = { deleteItemAndNormalize(item.id) }
+                            )
+                        }
                     }
-                    ChecklistItemRow(
-                        item = item,
-                        canIndent = ChecklistTree.canIndent(openItems, idx),
-                        canOutdent = ChecklistTree.canOutdent(openItems, idx),
-                        showDragHandle = openItems.size > 1,
-                        isDragged = isDragged,
-                        dragHandleModifier = dragHandleModifier,
-                        rowModifier = rowModifier,
-                        onToggle = {
-                            val now = System.currentTimeMillis()
-                            checklist = ChecklistTree.toggleChecked(checklist, item.id, now)
-                            markDirty()
-                        },
-                        onTextChange = { text ->
-                            val now = System.currentTimeMillis()
-                            checklist = checklist.map {
-                                if (it.id == item.id) it.copy(text = text, updatedAt = now) else it
-                            }
-                            markDirty()
-                        },
-                        onIndent = { delta ->
-                            val now = System.currentTimeMillis()
-                            applyOpenItemsUpdate(ChecklistTree.adjustIndent(openItems, idx, delta, now))
-                        },
-                        onDelete = { deleteItemAndNormalize(item.id) }
-                    )
                 }
 
                 Row(
@@ -1101,7 +1135,7 @@ fun NoteEditorScreen(
                                     canOutdent = false,
                                     showDragHandle = false,
                                     isDragged = false,
-                                    dragHandleModifier = Modifier,
+                                    onHandlePositioned = {},
                                     rowModifier = Modifier,
                                     onToggle = {
                                         val now = System.currentTimeMillis()
@@ -1235,7 +1269,7 @@ private fun ChecklistItemRow(
     canOutdent: Boolean,
     showDragHandle: Boolean,
     isDragged: Boolean,
-    dragHandleModifier: Modifier,
+    onHandlePositioned: (LayoutCoordinates) -> Unit,
     rowModifier: Modifier,
     onToggle: () -> Unit,
     onTextChange: (String) -> Unit,
@@ -1285,14 +1319,19 @@ private fun ChecklistItemRow(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 if (showDragHandle) {
-                    Icon(
-                        imageVector = Icons.Default.DragIndicator,
-                        contentDescription = "Ziehen zum Sortieren",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
-                        modifier = dragHandleModifier
-                            .padding(start = 2.dp)
-                            .size(20.dp)
-                    )
+                    Box(
+                        modifier = Modifier
+                            .size(32.dp)
+                            .onGloballyPositioned(onHandlePositioned),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.DragIndicator,
+                            contentDescription = "Ziehen zum Sortieren",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
                 }
                 Checkbox(
                     checked = item.checked,
