@@ -486,6 +486,38 @@ object ChecklistTree {
         return reordered
     }
 
+    fun moveSubtreeTo(items: List<ChecklistItem>, fromIndex: Int, toIndex: Int, now: Long): List<ChecklistItem> {
+        if (fromIndex !in items.indices || toIndex !in items.indices || fromIndex == toIndex) {
+            return items
+        }
+        val blockRange = subtreeRange(items, fromIndex)
+        if (toIndex in blockRange) {
+            return items
+        }
+        val block = items.subList(blockRange.first, blockRange.last + 1)
+        val remaining = items.subList(0, blockRange.first) + items.subList(blockRange.last + 1, items.size)
+
+        val insertAt = if (toIndex < blockRange.first) {
+            toIndex
+        } else if (items[toIndex].indentLevel <= block.first().indentLevel) {
+            val targetEnd = subtreeRange(items, toIndex).last + 1
+            targetEnd - block.size
+        } else {
+            (toIndex - block.size) + 1
+        }
+
+        val safeInsert = insertAt.coerceIn(0, remaining.size)
+        val reordered = (remaining.subList(0, safeInsert) + block + remaining.subList(safeInsert, remaining.size)).toMutableList()
+        normalizeIndentLevels(reordered, now)
+        for (pos in reordered.indices) {
+            val newOrder = (pos + 1) * 10
+            if (reordered[pos].sortOrder != newOrder) {
+                reordered[pos] = reordered[pos].copy(sortOrder = newOrder, updatedAt = now)
+            }
+        }
+        return reordered
+    }
+
     fun toggleChecked(allItems: List<ChecklistItem>, id: String, now: Long): List<ChecklistItem> {
         val target = allItems.firstOrNull { it.id == id && it.deletedAt == null } ?: return allItems
         val newChecked = !target.checked

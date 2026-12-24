@@ -254,7 +254,14 @@ final class AppModel: ObservableObject {
         if let firstErr = res.errors.first {
             syncFeedback = firstErr
         } else {
-            let msg = "✓ Sync OK (\(res.receivedNotes) empfangen, \(res.sentNotes) gesendet)"
+            let msg: String
+            if res.sentNotes > 0 || res.receivedNotes > 0 {
+                msg = "✓ Sync OK (↑\(res.sentNotes) gesendet, ↓\(res.receivedNotes) empfangen)"
+            } else if let recent = lanSync.recentTransferSummary(peerId: deviceId, maxAgeMs: 10_000) {
+                msg = "✓ Bereits aktuell (gerade gesynct: ↑\(recent.sentNotes) ↓\(recent.receivedNotes))"
+            } else {
+                msg = "✓ Alles aktuell"
+            }
             syncFeedback = msg
             syncFeedbackClearTask = Task { @MainActor [weak self] in
                 try? await Task.sleep(for: .seconds(4))

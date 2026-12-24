@@ -19,6 +19,7 @@ struct NoteEditorView: View {
     @State private var showCompletedItems = false
     @State private var newTagText = ""
     @State private var newItemText = ""
+    @State private var draggingChecklistItemId: String?
     @State private var showHistory = false
     @State private var confirmDowngradeToPrivate = false
     @State private var selectedPhotoItem: PhotosPickerItem?
@@ -113,6 +114,7 @@ struct NoteEditorView: View {
             syncFromModel(updatedList)
         }
         .onDisappear {
+            draggingChecklistItemId = nil
             saveOnFocusLoss(triggerSync: true)
             model.clearFlushActiveEditor(id: note.id)
         }
@@ -216,6 +218,7 @@ struct NoteEditorView: View {
     }
 
     private func explicitSave() {
+        draggingChecklistItemId = nil
         hasUnsavedChanges = false
         justSavedFeedback = true
         if let saved = model.saveNote(note, triggerSync: false) {
@@ -621,6 +624,14 @@ struct NoteEditorView: View {
         let activeItems = sortedActiveChecklist
         let openItems = activeItems.filter { !$0.checked }
         let doneItems = activeItems.filter(\.checked)
+        let draggedSubtreeIds: Set<String> = {
+            guard let dragId = draggingChecklistItemId,
+                  let dragIdx = openItems.firstIndex(where: { $0.id == dragId }) else {
+                return []
+            }
+            let range = ChecklistTree.subtreeRange(in: openItems, startIndex: dragIdx)
+            return Set(openItems[range].map(\.id))
+        }()
 
         return VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
@@ -645,8 +656,8 @@ struct NoteEditorView: View {
                     item: item,
                     canIndent: ChecklistTree.canIndent(in: openItems, index: idx),
                     canOutdent: ChecklistTree.canOutdent(in: openItems, index: idx),
-                    canMoveUp: ChecklistTree.canMove(in: openItems, index: idx, delta: -1),
-                    canMoveDown: ChecklistTree.canMove(in: openItems, index: idx, delta: 1),
+                    isDraggable: openItems.count > 1,
+                    draggedSubtreeIds: draggedSubtreeIds,
                     openItems: openItems
                 )
             }
@@ -677,8 +688,8 @@ struct NoteEditorView: View {
                                     item: item,
                                     canIndent: false,
                                     canOutdent: false,
-                                    canMoveUp: false,
-                                    canMoveDown: false,
+                                    isDraggable: false,
+                                    draggedSubtreeIds: [],
                                     openItems: openItems
                                 )
                             }
@@ -696,12 +707,13 @@ struct NoteEditorView: View {
         }
     }
 
+    @ViewBuilder
     private func checklistRow(
         item: ChecklistItem,
         canIndent: Bool,
         canOutdent: Bool,
-        canMoveUp: Bool,
-        canMoveDown: Bool,
+        isDraggable: Bool,
+        draggedSubtreeIds: Set<String>,
         openItems: [ChecklistItem]
     ) -> some View {
         #if os(macOS)
@@ -709,13 +721,22 @@ struct NoteEditorView: View {
         #else
         let indentStep: CGFloat = 16
         #endif
+        let isBeingDragged = draggedSubtreeIds.contains(item.id)
 
-        return HStack(spacing: 6) {
+        let rowContent = HStack(spacing: 6) {
             if item.indentLevel > 0 {
                 RoundedRectangle(cornerRadius: 1)
                     .fill(Color.secondary.opacity(0.28))
                     .frame(width: 2, height: 18)
                     .padding(.trailing, 2)
+            }
+
+            if isDraggable {
+                Image(systemName: "line.3.horizontal")
+                    .font(.caption)
+                    .foregroundStyle(.tertiary)
+                    .padding(.trailing, 2)
+                    .help("Ziehen zum Sortieren")
             }
 
             Button {
@@ -754,24 +775,6 @@ struct NoteEditorView: View {
                 .foregroundStyle(.secondary)
                 .help("Einrücken")
             }
-            if canMoveUp {
-                Button {
-                    moveOpenItem(openItems: openItems, id: item.id, delta: -1)
-                } label: {
-                    Image(systemName: "arrow.up").font(.caption)
-                }
-                .buttonStyle(.plain)
-                .foregroundStyle(.secondary)
-            }
-            if canMoveDown {
-                Button {
-                    moveOpenItem(openItems: openItems, id: item.id, delta: 1)
-                } label: {
-                    Image(systemName: "arrow.down").font(.caption)
-                }
-                .buttonStyle(.plain)
-                .foregroundStyle(.secondary)
-            }
 
             Button {
                 deleteChecklistItem(id: item.id)
@@ -783,7 +786,32 @@ struct NoteEditorView: View {
         .padding(8)
         .background(.background.secondary)
         .clipShape(RoundedRectangle(cornerRadius: 8))
+        .overlay(
+            RoundedRectangle(cornerRadius: 8)
+                .stroke(isBeingDragged ? Color.accentColor : Color.clear, lineWidth: 1.5)
+        )
+        .opacity(isBeingDragged ? 0.65 : 1.0)
         .padding(.leading, CGFloat(item.indentLevel) * indentStep)
+
+        if isDraggable {
+            rowContent
+                .onDrag {
+                    draggingChecklistItemId = item.id
+                    return NSItemProvider(object: item.id as NSString)
+                }
+                .onDrop(
+                    of: [.text],
+                    delegate: ChecklistItemDropDelegate(
+                        targetItemId: item.id,
+                        draggingItemId: $draggingChecklistItemId,
+                        onMove: { fromId, toId in
+                            reorderOpenItem(fromId: fromId, toId: toId)
+                        }
+                    )
+                )
+        } else {
+            rowContent
+        }
     }
 
     private func applyUpdatedOpenItems(_ updatedOpen: [ChecklistItem]) {
@@ -802,11 +830,17 @@ struct NoteEditorView: View {
         applyUpdatedOpenItems(updated)
     }
 
-    private func moveOpenItem(openItems: [ChecklistItem], id: String, delta: Int) {
-        guard let idx = openItems.firstIndex(where: { $0.id == id }) else { return }
+    private func reorderOpenItem(fromId: String, toId: String) {
+        let openItems = sortedActiveChecklist.filter { !$0.checked }
+        guard let fromIdx = openItems.firstIndex(where: { $0.id == fromId }),
+              let toIdx = openItems.firstIndex(where: { $0.id == toId }),
+              fromIdx != toIdx else { return }
+        let blockRange = ChecklistTree.subtreeRange(in: openItems, startIndex: fromIdx)
+        guard !(toIdx >= blockRange.lowerBound && toIdx < blockRange.upperBound) else { return }
         let now = Int64(Date().timeIntervalSince1970 * 1000)
-        let reordered = ChecklistTree.moveSubtree(in: openItems, index: idx, delta: delta, now: now)
-        applyUpdatedOpenItems(reordered)
+        withAnimation(.easeInOut(duration: 0.15)) {
+            applyUpdatedOpenItems(ChecklistTree.moveSubtree(in: openItems, fromIndex: fromIdx, toIndex: toIdx, now: now))
+        }
     }
 
     private func deleteChecklistItem(id: String) {
@@ -852,5 +886,29 @@ struct NoteEditorView: View {
         transform(&note.checklist[idx])
         note.checklist[idx].updatedAt = Int64(Date().timeIntervalSince1970 * 1000)
         markDirtyOnly()
+    }
+}
+
+private struct ChecklistItemDropDelegate: DropDelegate {
+    let targetItemId: String
+    @Binding var draggingItemId: String?
+    let onMove: (String, String) -> Void
+
+    func validateDrop(info: DropInfo) -> Bool {
+        draggingItemId != nil
+    }
+
+    func dropEntered(info: DropInfo) {
+        guard let fromId = draggingItemId, fromId != targetItemId else { return }
+        onMove(fromId, targetItemId)
+    }
+
+    func dropUpdated(info: DropInfo) -> DropProposal? {
+        DropProposal(operation: .move)
+    }
+
+    func performDrop(info: DropInfo) -> Bool {
+        draggingItemId = nil
+        return true
     }
 }

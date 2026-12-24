@@ -632,6 +632,18 @@ final class NotizenCoreTests: XCTestCase {
         let movedUp = ChecklistTree.moveSubtree(in: movedDown, index: 2, delta: -1, now: 400)
         XCTAssertEqual(movedUp.map(\.id), ["a", "a1", "a2", "b", "b1"])
 
+        // Drag & Drop moveSubtree(fromIndex:toIndex:)
+        let draggedDown = ChecklistTree.moveSubtree(in: movedUp, fromIndex: 0, toIndex: 3, now: 420)
+        XCTAssertEqual(draggedDown.map(\.id), ["b", "b1", "a", "a1", "a2"])
+        XCTAssertEqual(draggedDown.map(\.indentLevel), [0, 1, 0, 1, 2])
+        let draggedIntoOwnChild = ChecklistTree.moveSubtree(in: movedUp, fromIndex: 0, toIndex: 1, now: 430)
+        XCTAssertEqual(draggedIntoOwnChild.map(\.id), ["a", "a1", "a2", "b", "b1"])
+        let draggedUp = ChecklistTree.moveSubtree(in: draggedDown, fromIndex: 2, toIndex: 0, now: 440)
+        XCTAssertEqual(draggedUp.map(\.id), ["a", "a1", "a2", "b", "b1"])
+        let childToTop = ChecklistTree.moveSubtree(in: movedUp, fromIndex: 4, toIndex: 0, now: 450)
+        XCTAssertEqual(childToTop.map(\.id), ["b1", "a", "a1", "a2", "b"])
+        XCTAssertEqual(childToTop.first?.indentLevel, 0)
+
         // Checking parent A auto-checks A1 and A2; unchecking A unchecks them
         let checkedA = ChecklistTree.toggleChecked(in: movedUp, id: "a", now: 500)
         XCTAssertEqual(checkedA.filter(\.checked).map(\.id), ["a", "a1", "a2"])

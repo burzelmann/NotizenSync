@@ -22,6 +22,7 @@ import de.thomas.notizensync.data.AttachmentStore
 import de.thomas.notizensync.data.NotesRepository
 import de.thomas.notizensync.data.PeerStore
 import de.thomas.notizensync.data.PeerSyncBaseline
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -39,6 +40,14 @@ import java.net.ServerSocket
 import java.net.Socket
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
+
+data class LastTransferSummary(
+    val peerId: String,
+    val peerName: String,
+    val sentNotes: Int,
+    val receivedNotes: Int,
+    val timestampMs: Long
+)
 
 class LanSyncManager(
     context: Context,
@@ -62,6 +71,9 @@ class LanSyncManager(
     private val _dataTick = MutableStateFlow(0)
     val dataTick: StateFlow<Int> = _dataTick.asStateFlow()
 
+    private val _lastTransfer = MutableStateFlow<LastTransferSummary?>(null)
+    val lastTransfer: StateFlow<LastTransferSummary?> = _lastTransfer.asStateFlow()
+
     private var serverSocket: ServerSocket? = null
     private var listeningPort: Int? = null
     private var started = false
@@ -70,7 +82,7 @@ class LanSyncManager(
     private val serviceNameToPeerId = ConcurrentHashMap<String, String>()
     private val activeServiceCallbacks = ConcurrentHashMap<String, Any>()
     private val nsdExecutor = Executors.newSingleThreadExecutor()
-    private val activeSyncs = ConcurrentHashMap.newKeySet<String>()
+    private val inFlightSyncs = ConcurrentHashMap<String, CompletableDeferred<SyncRunSummary>>()
     private val peerErrors = ConcurrentHashMap<String, String>()
     @Volatile private var lastGlobalSyncAt: Long? = null
     @Volatile private var lastError: String? = null
@@ -202,7 +214,17 @@ class LanSyncManager(
                                 storage = createAdapter(remoteHost),
                                 isInitiator = false
                             )
-                            lastGlobalSyncAt = System.currentTimeMillis()
+                            val now = System.currentTimeMillis()
+                            lastGlobalSyncAt = now
+                            if (res.sentNotes > 0 || res.receivedNotes > 0) {
+                                _lastTransfer.value = LastTransferSummary(
+                                    peerId = res.peerId,
+                                    peerName = res.peerName,
+                                    sentNotes = res.sentNotes,
+                                    receivedNotes = res.receivedNotes,
+                                    timestampMs = now
+                                )
+                            }
                             peerErrors.remove(res.peerId)
                             _dataTick.value += 1
                             refreshStatus()
@@ -408,99 +430,126 @@ class LanSyncManager(
     fun hasOnlineSyncPeer(): Boolean =
         peerStore.listPeers().any { onlinePeers.containsKey(it.deviceId) }
 
+    fun recentTransferSummary(peerId: String? = null, maxAgeMs: Long = 10_000L): LastTransferSummary? {
+        val last = _lastTransfer.value ?: return null
+        if (System.currentTimeMillis() - last.timestampMs > maxAgeMs) return null
+        if (peerId != null && last.peerId != peerId) return null
+        return last
+    }
+
     suspend fun syncPeer(
         deviceId: String,
         overrideHost: String? = null,
         overridePort: Int? = null
     ): SyncRunSummary = withContext(Dispatchers.IO) {
-        if (!activeSyncs.add(deviceId)) {
-            return@withContext SyncRunSummary(status = _syncStatus.value)
-        }
-        val peer = peerStore.getPeer(deviceId)
-        if (peer == null) {
-            activeSyncs.remove(deviceId)
-            return@withContext SyncRunSummary(errors = listOf("Gerät nicht gekoppelt."), status = _syncStatus.value)
+        val myDeferred = CompletableDeferred<SyncRunSummary>()
+        val existing = inFlightSyncs.putIfAbsent(deviceId, myDeferred)
+        if (existing != null) {
+            return@withContext existing.await()
         }
 
-        val hasExplicitOverride = !overrideHost.isNullOrBlank() && overridePort != null
-        if (!hasExplicitOverride && !onlinePeers.containsKey(deviceId)) {
-            activeSyncs.remove(deviceId)
-            return@withContext SyncRunSummary(status = _syncStatus.value)
-        }
-
-        val candidates = linkedSetOf<Pair<String, Int>>()
-        if (!overrideHost.isNullOrBlank() && overridePort != null) {
-            candidates.add(overrideHost to overridePort)
-        }
-        onlinePeers[deviceId]?.let { candidates.add(it.first to it.second) }
-        if (!peer.lastHost.isNullOrBlank() && peer.lastPort != null) {
-            candidates.add(peer.lastHost to peer.lastPort)
-        }
-        if (candidates.isEmpty()) {
-            activeSyncs.remove(deviceId)
-            val msg = "${peer.name}: Aktuell nicht im WLAN erreichbar."
-            peerErrors[deviceId] = msg
-            refreshStatus()
-            return@withContext SyncRunSummary(errors = listOf(msg), status = _syncStatus.value)
-        }
-
-        peerErrors.remove(deviceId)
-        refreshStatus()
-
+        var result = SyncRunSummary(status = _syncStatus.value)
         try {
-            var connectedSocket: Socket? = null
-            var connectedHost: String? = null
-            var connectedPort: Int? = null
-            var lastConnectErr: Throwable? = null
+            val peer = peerStore.getPeer(deviceId)
+            if (peer == null) {
+                result = SyncRunSummary(errors = listOf("Gerät nicht gekoppelt."), status = _syncStatus.value)
+                return@withContext result
+            }
 
-            for ((candHost, candPort) in candidates) {
-                val sock = Socket()
-                try {
-                    sock.connect(InetSocketAddress(candHost, candPort), 5000)
-                    connectedSocket = sock
-                    connectedHost = candHost
-                    connectedPort = candPort
-                    break
-                } catch (t: Throwable) {
-                    runCatching { sock.close() }
-                    lastConnectErr = t
-                    Log.w(TAG, "Connect candidate $candHost:$candPort failed: ${t.message}")
+            val hasExplicitOverride = !overrideHost.isNullOrBlank() && overridePort != null
+            if (!hasExplicitOverride && !onlinePeers.containsKey(deviceId)) {
+                result = SyncRunSummary(status = _syncStatus.value)
+                return@withContext result
+            }
+
+            val candidates = linkedSetOf<Pair<String, Int>>()
+            if (!overrideHost.isNullOrBlank() && overridePort != null) {
+                candidates.add(overrideHost to overridePort)
+            }
+            onlinePeers[deviceId]?.let { candidates.add(it.first to it.second) }
+            if (!peer.lastHost.isNullOrBlank() && peer.lastPort != null) {
+                candidates.add(peer.lastHost to peer.lastPort)
+            }
+            if (candidates.isEmpty()) {
+                val msg = "${peer.name}: Aktuell nicht im WLAN erreichbar."
+                peerErrors[deviceId] = msg
+                refreshStatus()
+                result = SyncRunSummary(errors = listOf(msg), status = _syncStatus.value)
+                return@withContext result
+            }
+
+            peerErrors.remove(deviceId)
+            refreshStatus()
+
+            try {
+                var connectedSocket: Socket? = null
+                var connectedHost: String? = null
+                var connectedPort: Int? = null
+                var lastConnectErr: Throwable? = null
+
+                for ((candHost, candPort) in candidates) {
+                    val sock = Socket()
+                    try {
+                        sock.connect(InetSocketAddress(candHost, candPort), 5000)
+                        connectedSocket = sock
+                        connectedHost = candHost
+                        connectedPort = candPort
+                        break
+                    } catch (t: Throwable) {
+                        runCatching { sock.close() }
+                        lastConnectErr = t
+                        Log.w(TAG, "Connect candidate $candHost:$candPort failed: ${t.message}")
+                    }
                 }
-            }
 
-            val socket = connectedSocket ?: throw (lastConnectErr ?: IllegalStateException("Verbindung fehlgeschlagen"))
-            val host = connectedHost!!
-            val port = connectedPort!!
-            val res = SyncProtocol.runSessionOnSocket(
-                socket = socket,
-                storage = createAdapter(host),
-                isInitiator = true,
-                expectedPeerId = deviceId
-            )
-            peerStore.updatePeerEndpoint(deviceId, host, port)
-            if (!hasExplicitOverride) {
-                onlinePeers[deviceId] = Triple(host, port, peer.name)
+                val socket = connectedSocket ?: throw (lastConnectErr ?: IllegalStateException("Verbindung fehlgeschlagen"))
+                val host = connectedHost!!
+                val port = connectedPort!!
+                val res = SyncProtocol.runSessionOnSocket(
+                    socket = socket,
+                    storage = createAdapter(host),
+                    isInitiator = true,
+                    expectedPeerId = deviceId
+                )
+                peerStore.updatePeerEndpoint(deviceId, host, port)
+                if (!hasExplicitOverride) {
+                    onlinePeers[deviceId] = Triple(host, port, peer.name)
+                }
+                val now = System.currentTimeMillis()
+                lastError = null
+                lastGlobalSyncAt = now
+                if (res.sentNotes > 0 || res.receivedNotes > 0) {
+                    _lastTransfer.value = LastTransferSummary(
+                        peerId = deviceId,
+                        peerName = peer.name,
+                        sentNotes = res.sentNotes,
+                        receivedNotes = res.receivedNotes,
+                        timestampMs = now
+                    )
+                }
+                _dataTick.value += 1
+                refreshStatus()
+                result = SyncRunSummary(
+                    syncedPeers = 1,
+                    sentNotes = res.sentNotes,
+                    receivedNotes = res.receivedNotes,
+                    errors = emptyList(),
+                    status = _syncStatus.value
+                )
+            } catch (t: Throwable) {
+                Log.e(TAG, "Outgoing sync error", t)
+                val msg = "${peer.name}: ${t.message ?: "Verbindungsfehler"}"
+                peerErrors[deviceId] = msg
+                lastError = msg
+                refreshStatus()
+                result = SyncRunSummary(errors = listOf(msg), status = _syncStatus.value)
             }
-            lastError = null
-            lastGlobalSyncAt = System.currentTimeMillis()
-            _dataTick.value += 1
-            refreshStatus()
-            SyncRunSummary(
-                syncedPeers = 1,
-                sentNotes = res.sentNotes,
-                receivedNotes = res.receivedNotes,
-                errors = emptyList(),
-                status = _syncStatus.value
-            )
-        } catch (t: Throwable) {
-            Log.e(TAG, "Outgoing sync error", t)
-            val msg = "${peer.name}: ${t.message ?: "Verbindungsfehler"}"
-            peerErrors[deviceId] = msg
-            lastError = msg
-            refreshStatus()
-            SyncRunSummary(errors = listOf(msg), status = _syncStatus.value)
+            return@withContext result
         } finally {
-            activeSyncs.remove(deviceId)
+            inFlightSyncs.remove(deviceId, myDeferred)
+            if (!myDeferred.isCompleted) {
+                myDeferred.complete(result)
+            }
             refreshStatus()
         }
     }
@@ -578,7 +627,7 @@ class LanSyncManager(
                 host = online?.first ?: p.lastHost,
                 port = online?.second ?: p.lastPort,
                 lastSyncedAt = p.lastSyncedAt,
-                syncing = activeSyncs.contains(p.deviceId),
+                syncing = inFlightSyncs.containsKey(p.deviceId),
                 lastError = peerErrors[p.deviceId]
             )
         }.sortedWith(compareByDescending<SyncPeerStatus> { it.online }.thenBy { it.name.lowercase() })
@@ -596,7 +645,7 @@ class LanSyncManager(
 
         _syncStatus.value = SyncStatus(
             state = when {
-                activeSyncs.isNotEmpty() -> SyncConnectionState.SYNCING
+                inFlightSyncs.isNotEmpty() -> SyncConnectionState.SYNCING
                 started -> SyncConnectionState.DISCOVERING
                 else -> SyncConnectionState.IDLE
             },

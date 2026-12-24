@@ -104,6 +104,22 @@ private final class SharedSyncBox: @unchecked Sendable {
     }
 }
 
+public struct LastTransferSummary: Equatable, Sendable {
+    public let peerId: String
+    public let peerName: String
+    public let sentNotes: Int
+    public let receivedNotes: Int
+    public let timestampMs: Int64
+
+    public init(peerId: String, peerName: String, sentNotes: Int, receivedNotes: Int, timestampMs: Int64) {
+        self.peerId = peerId
+        self.peerName = peerName
+        self.sentNotes = sentNotes
+        self.receivedNotes = receivedNotes
+        self.timestampMs = timestampMs
+    }
+}
+
 @MainActor
 public final class LanSyncManager: ObservableObject {
     public static let defaultSyncPort: UInt16 = 47831
@@ -112,9 +128,18 @@ public final class LanSyncManager: ObservableObject {
     @Published public private(set) var syncStatus = SyncStatus()
     @Published public private(set) var identity: DeviceIdentity
     @Published public private(set) var changeTick: Int = 0
+    @Published public private(set) var lastTransfer: LastTransferSummary?
 
     public var hasOnlineSyncPeer: Bool {
         syncStatus.peers.contains(where: \.online)
+    }
+
+    public func recentTransferSummary(peerId: String? = nil, maxAgeMs: Int64 = 10_000) -> LastTransferSummary? {
+        guard let last = lastTransfer else { return nil }
+        let nowMs = Int64(Date().timeIntervalSince1970 * 1000)
+        guard nowMs - last.timestampMs <= maxAgeMs else { return nil }
+        if let peerId, last.peerId != peerId { return nil }
+        return last
     }
 
     public let db: NotesDatabase
@@ -130,6 +155,7 @@ public final class LanSyncManager: ObservableObject {
     }
     private var onlineEndpoints: [String: (endpoint: NWEndpoint, host: String?, port: Int?, name: String)] = [:]
     private var activeSyncs = Set<String>()
+    private var inFlightSyncs: [String: Task<SyncRunSummary, Never>] = [:]
     private var peerErrors: [String: String] = [:]
     private var lastGlobalSyncAt: Int64?
     private var lastError: String?
@@ -289,7 +315,17 @@ public final class LanSyncManager: ObservableObject {
         Task {
             do {
                 let res = try await SyncProtocol.runSession(stream: stream, storage: adapter, isInitiator: false)
-                self.lastGlobalSyncAt = Int64(Date().timeIntervalSince1970 * 1000)
+                let nowMs = Int64(Date().timeIntervalSince1970 * 1000)
+                self.lastGlobalSyncAt = nowMs
+                if res.sentNotes > 0 || res.receivedNotes > 0 {
+                    self.lastTransfer = LastTransferSummary(
+                        peerId: res.peerId,
+                        peerName: res.peerName,
+                        sentNotes: res.sentNotes,
+                        receivedNotes: res.receivedNotes,
+                        timestampMs: nowMs
+                    )
+                }
                 self.peerErrors.removeValue(forKey: res.peerId)
                 self.changeTick += 1
                 self.refreshStatus()
@@ -371,8 +407,8 @@ public final class LanSyncManager: ObservableObject {
     }
 
     public func syncPeer(deviceId: String, overrideHost: String? = nil, overridePort: Int? = nil) async -> SyncRunSummary {
-        if activeSyncs.contains(deviceId) {
-            return SyncRunSummary(status: syncStatus)
+        if let existing = inFlightSyncs[deviceId] {
+            return await existing.value
         }
         guard let peer = peerStore.getPeer(deviceId: deviceId) else {
             return SyncRunSummary(errors: ["Gerät nicht gekoppelt."], status: syncStatus)
@@ -402,73 +438,90 @@ public final class LanSyncManager: ObservableObject {
             return SyncRunSummary(errors: [msg], status: syncStatus)
         }
 
+        let capturedCandidates = candidates
         activeSyncs.insert(deviceId)
         peerErrors.removeValue(forKey: deviceId)
         refreshStatus()
 
-        defer {
-            activeSyncs.remove(deviceId)
-            refreshStatus()
-        }
-
-        var connected: (connection: NWConnection, host: String?, port: Int?)?
-        var lastConnectError: Error?
-        for candidate in candidates {
-            let conn = NWConnection(to: candidate.endpoint, using: .tcp)
-            do {
-                try await Self.waitForReady(connection: conn, timeoutSeconds: 5.0)
-                connected = (conn, candidate.host, candidate.port)
-                break
-            } catch {
-                lastConnectError = error
+        let task = Task<SyncRunSummary, Never> { @MainActor [weak self] in
+            guard let self else { return SyncRunSummary() }
+            defer {
+                self.inFlightSyncs.removeValue(forKey: deviceId)
+                self.activeSyncs.remove(deviceId)
+                self.refreshStatus()
             }
-        }
 
-        guard let active = connected else {
-            let msg = "\(peer.name): \(lastConnectError?.localizedDescription ?? "Verbindung fehlgeschlagen")"
-            peerErrors[deviceId] = msg
-            lastError = msg
-            refreshStatus()
-            return SyncRunSummary(errors: [msg], status: syncStatus)
-        }
-
-        do {
-            let remoteHost: String? = active.host ?? {
-                if case let .hostPort(h, _) = active.connection.currentPath?.remoteEndpoint {
-                    return "\(h)".components(separatedBy: "%").first?.replacingOccurrences(of: "::ffff:", with: "")
+            var connected: (connection: NWConnection, host: String?, port: Int?)?
+            var lastConnectError: Error?
+            for candidate in capturedCandidates {
+                let conn = NWConnection(to: candidate.endpoint, using: .tcp)
+                do {
+                    try await Self.waitForReady(connection: conn, timeoutSeconds: 5.0)
+                    connected = (conn, candidate.host, candidate.port)
+                    break
+                } catch {
+                    lastConnectError = error
                 }
-                return nil
-            }()
-
-            let stream = NWByteStream(connection: active.connection)
-            let adapter = StorageBridge(manager: self, remoteHost: remoteHost)
-            let res = try await SyncProtocol.runSession(
-                stream: stream,
-                storage: adapter,
-                isInitiator: true,
-                expectedPeerId: deviceId
-            )
-
-            if let h = active.host, let p = active.port {
-                peerStore.updatePeerEndpoint(deviceId: deviceId, host: h, port: p)
             }
-            lastGlobalSyncAt = Int64(Date().timeIntervalSince1970 * 1000)
-            changeTick += 1
-            refreshStatus()
-            return SyncRunSummary(
-                syncedPeers: 1,
-                sentNotes: res.sentNotes,
-                receivedNotes: res.receivedNotes,
-                errors: [],
-                status: syncStatus
-            )
-        } catch {
-            let msg = "\(peer.name): \(error.localizedDescription)"
-            peerErrors[deviceId] = msg
-            lastError = msg
-            refreshStatus()
-            return SyncRunSummary(errors: [msg], status: syncStatus)
+
+            guard let active = connected else {
+                let msg = "\(peer.name): \(lastConnectError?.localizedDescription ?? "Verbindung fehlgeschlagen")"
+                self.peerErrors[deviceId] = msg
+                self.lastError = msg
+                self.refreshStatus()
+                return SyncRunSummary(errors: [msg], status: self.syncStatus)
+            }
+
+            do {
+                let remoteHost: String? = active.host ?? {
+                    if case let .hostPort(h, _) = active.connection.currentPath?.remoteEndpoint {
+                        return "\(h)".components(separatedBy: "%").first?.replacingOccurrences(of: "::ffff:", with: "")
+                    }
+                    return nil
+                }()
+
+                let stream = NWByteStream(connection: active.connection)
+                let adapter = StorageBridge(manager: self, remoteHost: remoteHost)
+                let res = try await SyncProtocol.runSession(
+                    stream: stream,
+                    storage: adapter,
+                    isInitiator: true,
+                    expectedPeerId: deviceId
+                )
+
+                if let h = active.host, let p = active.port {
+                    self.peerStore.updatePeerEndpoint(deviceId: deviceId, host: h, port: p)
+                }
+                let nowMs = Int64(Date().timeIntervalSince1970 * 1000)
+                self.lastGlobalSyncAt = nowMs
+                if res.sentNotes > 0 || res.receivedNotes > 0 {
+                    self.lastTransfer = LastTransferSummary(
+                        peerId: deviceId,
+                        peerName: peer.name,
+                        sentNotes: res.sentNotes,
+                        receivedNotes: res.receivedNotes,
+                        timestampMs: nowMs
+                    )
+                }
+                self.changeTick += 1
+                self.refreshStatus()
+                return SyncRunSummary(
+                    syncedPeers: 1,
+                    sentNotes: res.sentNotes,
+                    receivedNotes: res.receivedNotes,
+                    errors: [],
+                    status: self.syncStatus
+                )
+            } catch {
+                let msg = "\(peer.name): \(error.localizedDescription)"
+                self.peerErrors[deviceId] = msg
+                self.lastError = msg
+                self.refreshStatus()
+                return SyncRunSummary(errors: [msg], status: self.syncStatus)
+            }
         }
+        inFlightSyncs[deviceId] = task
+        return await task.value
     }
 
     public func syncAllPeers() async -> SyncRunSummary {

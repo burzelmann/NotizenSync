@@ -511,6 +511,40 @@ public enum ChecklistTree {
         return reordered
     }
 
+    public static func moveSubtree(in items: [ChecklistItem], fromIndex: Int, toIndex: Int, now: Int64) -> [ChecklistItem] {
+        guard fromIndex >= 0, fromIndex < items.count,
+              toIndex >= 0, toIndex < items.count,
+              fromIndex != toIndex else { return items }
+        let blockRange = subtreeRange(in: items, startIndex: fromIndex)
+        if toIndex >= blockRange.lowerBound && toIndex < blockRange.upperBound {
+            return items
+        }
+        let block = Array(items[blockRange])
+        let remaining = Array(items[..<blockRange.lowerBound]) + Array(items[blockRange.upperBound...])
+
+        let insertAt: Int
+        if toIndex < blockRange.lowerBound {
+            insertAt = toIndex
+        } else if items[toIndex].indentLevel <= block[0].indentLevel {
+            let targetEnd = subtreeRange(in: items, startIndex: toIndex).upperBound
+            insertAt = targetEnd - block.count
+        } else {
+            insertAt = (toIndex - block.count) + 1
+        }
+
+        let safeInsert = min(max(0, insertAt), remaining.count)
+        var reordered = Array(remaining[..<safeInsert]) + block + Array(remaining[safeInsert...])
+        normalizeIndentLevels(&reordered, now: now)
+        for pos in reordered.indices {
+            let newOrder = (pos + 1) * 10
+            if reordered[pos].sortOrder != newOrder {
+                reordered[pos].sortOrder = newOrder
+                reordered[pos].updatedAt = now
+            }
+        }
+        return reordered
+    }
+
     public static func toggleChecked(in allItems: [ChecklistItem], id: String, now: Int64) -> [ChecklistItem] {
         guard let target = allItems.first(where: { $0.id == id && $0.deletedAt == nil }) else {
             return allItems

@@ -574,6 +574,17 @@ class NotizenConformanceTest {
         val movedUp = ChecklistTree.moveSubtree(movedDown, 2, -1, 400L)
         assertEquals(listOf("a", "a1", "a2", "b", "b1"), movedUp.map { it.id })
 
+        val draggedDown = ChecklistTree.moveSubtreeTo(movedUp, 0, 3, 420L)
+        assertEquals(listOf("b", "b1", "a", "a1", "a2"), draggedDown.map { it.id })
+        assertEquals(listOf(0, 1, 0, 1, 2), draggedDown.map { it.indentLevel })
+        val draggedIntoOwnChild = ChecklistTree.moveSubtreeTo(movedUp, 0, 1, 430L)
+        assertEquals(listOf("a", "a1", "a2", "b", "b1"), draggedIntoOwnChild.map { it.id })
+        val draggedUp = ChecklistTree.moveSubtreeTo(draggedDown, 2, 0, 440L)
+        assertEquals(listOf("a", "a1", "a2", "b", "b1"), draggedUp.map { it.id })
+        val childToTop = ChecklistTree.moveSubtreeTo(movedUp, 4, 0, 450L)
+        assertEquals(listOf("b1", "a", "a1", "a2", "b"), childToTop.map { it.id })
+        assertEquals(0, childToTop.first().indentLevel)
+
         val checkedA = ChecklistTree.toggleChecked(movedUp, "a", 500L)
         assertEquals(listOf("a", "a1", "a2"), checkedA.filter { it.checked }.map { it.id })
         val uncheckedA = ChecklistTree.toggleChecked(checkedA, "a", 600L)

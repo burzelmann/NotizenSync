@@ -113,6 +113,7 @@ fun NotesListScreen(
     val snackbarHostState = remember { SnackbarHostState() }
     val syncStatus by lanSync.syncStatus.collectAsState()
     val dataTick by lanSync.dataTick.collectAsState()
+    val lastTransfer by lanSync.lastTransfer.collectAsState()
 
     var searchQuery by remember { mutableStateOf("") }
     var listScope by remember { mutableStateOf(NoteListScope.ACTIVE) }
@@ -122,6 +123,17 @@ fun NotesListScreen(
     var notes by remember { mutableStateOf<List<NoteRecord>>(emptyList()) }
     var allTags by remember { mutableStateOf<List<Pair<String, Int>>>(emptyList()) }
     var manualSyncing by remember { mutableStateOf(false) }
+    var lastShownTransferTs by remember { mutableStateOf(0L) }
+
+    LaunchedEffect(lastTransfer) {
+        val transfer = lastTransfer ?: return@LaunchedEffect
+        if (transfer.timestampMs > lastShownTransferTs && !manualSyncing) {
+            lastShownTransferTs = transfer.timestampMs
+            snackbarHostState.showSnackbar(
+                "Synchronisiert (${transfer.peerName}): ↑${transfer.sentNotes} ↓${transfer.receivedNotes}"
+            )
+        }
+    }
 
     LaunchedEffect(searchQuery, listScope, visibilityFilter, selectedTag, dataTick) {
         notes = repository.listNotes(
@@ -143,18 +155,41 @@ fun NotesListScreen(
         NoteListScope.TRASH -> "Papierkorb"
     }
 
+    fun formatSyncResultMessage(
+        res: de.thomas.notizensync.core.SyncRunSummary,
+        peerName: String? = null,
+        peerId: String? = null
+    ): String {
+        if (res.errors.isNotEmpty()) {
+            return res.errors.joinToString("; ")
+        }
+        if (res.sentNotes > 0 || res.receivedNotes > 0) {
+            return if (peerName != null) {
+                "$peerName: ↑${res.sentNotes} ↓${res.receivedNotes}"
+            } else {
+                "Sync OK: ↑${res.sentNotes} ↓${res.receivedNotes}"
+            }
+        }
+        val recent = lanSync.recentTransferSummary(peerId = peerId, maxAgeMs = 10_000L)
+        if (recent != null) {
+            return "Bereits aktuell (gerade synchronisiert: ↑${recent.sentNotes} ↓${recent.receivedNotes})"
+        }
+        return if (peerName != null) {
+            "$peerName: Alles aktuell"
+        } else {
+            "Alles aktuell (${res.syncedPeers} Gerät(e) synchronisiert)"
+        }
+    }
+
     fun triggerSync(showResultSnackbar: Boolean = true) {
         if (manualSyncing || !hasOnlineSyncPeer) return
         scope.launch {
             manualSyncing = true
             val res = lanSync.syncAllPeers()
             manualSyncing = false
+            lastShownTransferTs = lanSync.lastTransfer.value?.timestampMs ?: lastShownTransferTs
             if (showResultSnackbar) {
-                val msg = when {
-                    res.errors.isNotEmpty() -> res.errors.joinToString("; ")
-                    else -> "Sync OK: ${res.syncedPeers} Gerät(e), ↑${res.sentNotes} ↓${res.receivedNotes}"
-                }
-                snackbarHostState.showSnackbar(msg)
+                snackbarHostState.showSnackbar(formatSyncResultMessage(res))
             }
         }
     }
@@ -358,13 +393,13 @@ fun NotesListScreen(
                             border = BorderStroke(1.dp, SharedEmerald.copy(alpha = 0.4f)),
                             modifier = Modifier.clickable(enabled = !peer.syncing) {
                                 scope.launch {
+                                    manualSyncing = true
                                     val res = lanSync.syncPeer(peer.deviceId)
-                                    val msg = if (res.errors.isEmpty()) {
-                                        "${peer.name}: ↑${res.sentNotes} ↓${res.receivedNotes}"
-                                    } else {
-                                        res.errors.joinToString("; ")
-                                    }
-                                    snackbarHostState.showSnackbar(msg)
+                                    manualSyncing = false
+                                    lastShownTransferTs = lanSync.lastTransfer.value?.timestampMs ?: lastShownTransferTs
+                                    snackbarHostState.showSnackbar(
+                                        formatSyncResultMessage(res, peerName = peer.name, peerId = peer.deviceId)
+                                    )
                                 }
                             }
                         ) {
